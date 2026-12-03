@@ -89,7 +89,7 @@ export const GameCarousel: React.FC<GameCarouselProps> = ({
           ref={scrollRef}
           className="flex gap-3 overflow-x-auto no-scrollbar scroll-smooth pb-1"
         >
-          {games.map((game) => (
+          {(onViewAll ? games.slice(0, 28) : games).map((game) => (
             <div
               key={game.id}
               className="w-[140px] sm:w-[162px] lg:w-[176px] shrink-0"

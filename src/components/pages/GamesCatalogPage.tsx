@@ -1,10 +1,12 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { GameCategory } from '../../types';
 import { usePlatform } from '../../context/PlatformContext';
-import { filterAndSortGames } from '../../utils/platformLogic';
+import { filterAndSortGames, paginateItems } from '../../utils/platformLogic';
 import { GameGrid } from '../games/GameGrid';
 import { GameSearch, ProviderFilter } from '../games/GameFilters';
 import { CustomSelect } from '../ui/CustomControls';
+
+const CATALOG_PAGE_SIZE = 56;
 
 interface GamesCatalogPageProps {
   initialCategory?: GameCategory | 'popular' | 'recently-played';
@@ -26,6 +28,8 @@ export const GamesCatalogPage: React.FC<GamesCatalogPageProps> = ({
   const [provider, setProvider] = useState('all');
   const [sortBy, setSortBy] = useState<'popular' | 'newest' | 'az'>('popular');
   const [isSearching, setIsSearching] = useState(false);
+  const [page, setPage] = useState(1);
+  const filtersRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setOnlyPopular(initialCategory === 'popular');
@@ -71,6 +75,15 @@ export const GamesCatalogPage: React.FC<GamesCatalogPageProps> = ({
     });
   }, [games, onlyRecent, onlyPopular, recentlyPlayedIds, query, category, provider, sortBy, favoriteIds]);
 
+  useEffect(() => setPage(1), [filteredGames]);
+
+  const { items: visibleGames, totalPages, safePage } = paginateItems(filteredGames, page, CATALOG_PAGE_SIZE);
+
+  const changePage = (nextPage: number) => {
+    setPage(nextPage);
+    filtersRef.current?.scrollIntoView({ block: 'start' });
+  };
+
   const categories: Array<{ id: GameCategory; label: string }> = [
     { id: GameCategory.ALL, label: t.gamesPage.catAll },
     { id: GameCategory.SLOTS, label: t.gamesPage.catSlots },
@@ -111,7 +124,7 @@ export const GamesCatalogPage: React.FC<GamesCatalogPageProps> = ({
       </div>
 
       {/* Filters Toolbar (All custom UI controls, zero native <select>) */}
-      <div className="space-y-3">
+      <div ref={filtersRef} className="space-y-3 scroll-mt-20">
         <div className="flex flex-wrap items-center gap-2.5">
           <GameSearch
             value={query}
@@ -162,7 +175,7 @@ export const GamesCatalogPage: React.FC<GamesCatalogPageProps> = ({
       </div>
 
       <GameGrid
-        games={filteredGames}
+        games={visibleGames}
         loading={isSearching || catalogStatus === 'loading'}
         emptyTitle={t.gamesPage.emptyTitle}
         emptyDescription={catalogStatus === 'unavailable' ? 'Oyun kataloqu hazırda əlçatan deyil. Daha sonra yenidən yoxlayın.' : t.gamesPage.emptyDesc}
@@ -178,6 +191,19 @@ export const GamesCatalogPage: React.FC<GamesCatalogPageProps> = ({
             : undefined
         }
       />
+      {totalPages > 1 && !isSearching && catalogStatus === 'ready' && (
+        <nav aria-label="Kataloq səhifələri" className="flex flex-wrap items-center justify-center gap-3">
+          <button type="button" disabled={safePage === 1} onClick={() => changePage(safePage - 1)}
+            className="rounded-xl bg-[#24262A] px-4 py-2 text-sm text-[#F5F6F8] disabled:opacity-40">
+            Əvvəlki
+          </button>
+          <span className="text-sm text-[#B4BAC6]">{safePage} / {totalPages}</span>
+          <button type="button" disabled={safePage === totalPages} onClick={() => changePage(safePage + 1)}
+            className="rounded-xl bg-[#24262A] px-4 py-2 text-sm text-[#F5F6F8] disabled:opacity-40">
+            Növbəti
+          </button>
+        </nav>
+      )}
     </div>
   );
 };

@@ -55,9 +55,7 @@ export const GameGrid: React.FC<GameGridProps> = ({
   return (
     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7 gap-3.5">
       {games.map((game) => (
-        <div key={game.id} className="[content-visibility:auto] [contain-intrinsic-size:auto_180px]">
-          <GameCard game={game} />
-        </div>
+        <GameCard key={game.id} game={game} />
       ))}
     </div>
   );
