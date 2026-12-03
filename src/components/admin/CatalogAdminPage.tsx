@@ -28,6 +28,7 @@ export const CatalogAdminPage: React.FC = () => {
   const [page, setPage] = useState(1);
   const [notice, setNotice] = useState('');
   const [saving, setSaving] = useState(false);
+  const [csa, setCsa] = useState<{ games: number; providers: number; demos: number; walletRegistered: boolean | null } | null>();
   const dragSection = useRef<string | null>(null);
   const dragGame = useRef<number | string | null>(null);
   const [filter, setFilter] = useState<'all' | 'featured' | 'hidden' | 'unavailable'>('all');
@@ -38,6 +39,9 @@ export const CatalogAdminPage: React.FC = () => {
       setData(result);
       setDraft(result.settings);
       setSectionId(result.settings.sections[0]?.id ?? '');
+      platformRequest<NonNullable<typeof csa>>('/api/csa/status', 'GET', undefined, controller.signal).then(setCsa).catch(() => {
+        if (!controller.signal.aborted) setCsa(null);
+      });
     }).catch(() => {
       if (!controller.signal.aborted) setNotice('İdarəetmə xidməti əlçatan deyil. Database bağlantısını və admin icazəsini yoxla.');
     });
@@ -127,6 +131,14 @@ export const CatalogAdminPage: React.FC = () => {
             <ListFilter className="size-5" /> Oyun kataloqu
           </button>
         </nav>
+        {csa !== undefined && (
+          <section className={PANEL + ' text-sm text-[#A0A6B2]'} aria-label="CSA">
+            {csa ? (
+              <p><strong className="text-white">CSA</strong> · {csa.providers} provayder · {csa.games} oyun ·
+                {' '}{csa.demos} demo · {csa.walletRegistered ? 'Wallet URL təsdiqlənib' : 'Wallet URL təsdiqlənməyib'}</p>
+            ) : <p>CSA məlumatı hazırda əlçatan deyil.</p>}
+          </section>
+        )}
         {notice && <p role="status" className={PANEL}>{notice}</p>}
         {!draft && !notice && <p role="status">Kataloq yüklənir…</p>}
         <fieldset disabled={saving} className="min-w-0">

@@ -7,7 +7,7 @@ export default route('GET', async (request) => {
   const game = query.get('game');
   const provider = query.size === 1 && /^csa-[A-Za-z0-9_-]{1,80}$/.test(game ?? '') ? 'csa' : activeCatalogProvider();
   const [catalog, settings] = await Promise.all([cachedCatalog(provider), readSettings()]);
-  const view = catalogView({ games: catalog.games, providers: catalog.providers }, settings, query);
+  const view = catalogView({ games: catalog.games, providers: catalog.providers, mode: catalog.mode ?? 'sandbox' }, settings, query);
   return response(provider === 'csa' && query.get('scope') !== 'home' ? paginateCsaCatalog(view, query) : view, 200,
     platformConfigured() ? {} : { 'Vercel-CDN-Cache-Control': 'public, s-maxage=180, stale-while-revalidate=300' });
 });
