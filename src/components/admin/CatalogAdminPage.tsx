@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowUp, GripVertical, LayoutGrid, ListFilter, Save, Star } from 'lucide-react';
 import { usePlatform } from '../../context/PlatformContext';
-import { platformRequest, PlatformRequestError, type AdminCatalog, type CatalogSettings, type EditorialSection, type GameOverride } from '../../services/platform';
+import { loadAdminCatalog, platformRequest, PlatformRequestError, type AdminCatalog, type CatalogSettings, type EditorialSection, type GameOverride } from '../../services/platform';
 
 const button = 'min-h-9 rounded-lg border border-[#303238] bg-[#24262A] px-3 py-1.5 text-sm hover:border-[#087BFF] disabled:opacity-40';
 const input = 'min-h-9 w-full rounded-lg border border-[#303238] bg-[#17181A] px-3 py-1.5 text-sm';
@@ -29,12 +29,12 @@ export const CatalogAdminPage: React.FC = () => {
   const [notice, setNotice] = useState('');
   const [saving, setSaving] = useState(false);
   const dragSection = useRef<string | null>(null);
-  const dragGame = useRef<number | null>(null);
+  const dragGame = useRef<number | string | null>(null);
   const [filter, setFilter] = useState<'all' | 'featured' | 'hidden' | 'unavailable'>('all');
 
   useEffect(() => {
     const controller = new AbortController();
-    platformRequest<AdminCatalog>('/api/admin/catalog', 'GET', undefined, controller.signal).then(result => {
+    loadAdminCatalog(controller.signal).then(result => {
       setData(result);
       setDraft(result.settings);
       setSectionId(result.settings.sections[0]?.id ?? '');
@@ -66,15 +66,15 @@ export const CatalogAdminPage: React.FC = () => {
     const to = current.sections.findIndex(s => s.id === toId);
     return { ...current, sections: reorder(current.sections, from, to) };
   });
-  const moveGame = (from: number, to: number) => {
+  const moveGame = (from: number | string, to: number | string) => {
     if (!selected) return;
     updateSection(selected.id, s => ({ ...s, gameIds: reorder(s.gameIds, s.gameIds.indexOf(from), s.gameIds.indexOf(to)) }));
   };
-  const pin = (id: number) => {
+  const pin = (id: number | string) => {
     if (!selected) return;
     updateSection(selected.id, s => ({ ...s, gameIds: [id, ...s.gameIds.filter(g => g !== id)].slice(0, 112) }));
   };
-  const patchGame = (id: number, patch: GameOverride) => setDraft(current => current && ({
+  const patchGame = (id: number | string, patch: GameOverride) => setDraft(current => current && ({
     ...current, gameOverrides: { ...current.gameOverrides, [id]: { ...current.gameOverrides[id], ...patch } },
   }));
   const save = async () => {

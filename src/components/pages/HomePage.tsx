@@ -31,7 +31,7 @@ export const HomePage: React.FC = () => {
   const sideTop = activeBanners.find((b) => b.slot === 'side_top');
   const sideBottom = activeBanners.find((b) => b.slot === 'side_bottom');
 
-  const gameById = new Map(games.map(game => [game.bigBangId, game]));
+  const gameById = new Map(games.map(game => [game.providerGameId, game]));
   const sectionIcons = { pragmatic: Trophy, popular: Flame, 'pg-soft': Sparkles, crash: Rocket,
     hacksaw: Zap, 'egt-amusnet': Layers, novomatic: CircleDot, netent: Sparkles, new: Sparkles, all: GameController };
 

@@ -12,7 +12,7 @@ import { GameCategory, GameRegistryItem } from '../../types';
 import { usePlatform } from '../../context/PlatformContext';
 import { ModalShell } from '../ui/ModalShell';
 import { GameCoverArt } from './GameCoverArt';
-import { launchBigBangGame, type SandboxHistory } from '../../services/bigbang';
+import { launchProviderGame, type SandboxHistory } from '../../services/bigbang';
 
 export const GameDetailsModal: React.FC = () => {
   const { selectedGame, setSelectedGame, favoriteIds, toggleFavorite, navigate } =
@@ -50,7 +50,7 @@ export const GameDetailsModal: React.FC = () => {
 
             <p className="text-sm text-[#A0A6B2] leading-relaxed">{selectedGame.description}</p>
 
-            {!selectedGame.bigBangId && <div className="grid grid-cols-2 gap-2 pt-1 text-xs">
+            {!selectedGame.providerGameId && <div className="grid grid-cols-2 gap-2 pt-1 text-xs">
               <div className="rounded-xl bg-[#24262A] border border-[#303238] p-2.5 flex items-center gap-2">
                 <Monitor className="w-4 h-4 text-[#087BFF]" />
                 <span className="text-[#F5F6F8]">
@@ -142,16 +142,16 @@ export const GameContainer: React.FC<{ game: GameRegistryItem; onBack: () => voi
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
-  const [launch, setLaunch] = useState<Awaited<ReturnType<typeof launchBigBangGame>>>();
+  const [launch, setLaunch] = useState<Awaited<ReturnType<typeof launchProviderGame>>>();
   const [history, setHistory] = useState<SandboxHistory>();
-  const pending = useRef<{ attempt: number; promise: ReturnType<typeof launchBigBangGame> } | null>(null);
+  const pending = useRef<{ attempt: number; promise: ReturnType<typeof launchProviderGame> } | null>(null);
   const language = useRef(user.language);
 
   useEffect(() => {
-    if (!game.bigBangId || game.sandboxUnavailable) return;
+    if (!game.providerGameId || game.sandboxUnavailable) return;
     let active = true;
     if (pending.current?.attempt !== attempt) {
-      pending.current = { attempt, promise: launchBigBangGame(game.bigBangId, language.current) };
+      pending.current = { attempt, promise: launchProviderGame(game.providerGameId, language.current) };
     }
     pending.current.promise.then((result) => {
       if (active) setLaunch(result);
@@ -159,7 +159,7 @@ export const GameContainer: React.FC<{ game: GameRegistryItem; onBack: () => voi
       if (active) setFailed(true);
     });
     return () => { active = false; };
-  }, [game.bigBangId, game.sandboxUnavailable, attempt]);
+  }, [game.providerGameId, game.sandboxUnavailable, attempt]);
 
   useEffect(() => {
     if (launch?.mode !== 'sandbox-wallet') return;
@@ -199,7 +199,7 @@ export const GameContainer: React.FC<{ game: GameRegistryItem; onBack: () => voi
       {launch && (
         <div className="px-4 py-2 text-xs text-[#B4BAC6] border-b border-[#303238]">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span>Virtual oyun rejimi · BigBang balansı ayrıca hesablanır</span>
+            <span>{launch.mode === 'sandbox-demo' ? 'Virtual oyun rejimi · Oyun balansı ayrıdır' : 'Virtual oyun rejimi · BigBang balansı ayrıca hesablanır'}</span>
             {currency && <span>{history ? history.balance + ' ' : ''}{currency}</span>}
           </div>
           {history && (
@@ -233,11 +233,11 @@ export const GameContainer: React.FC<{ game: GameRegistryItem; onBack: () => voi
         />
       ) : (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 bg-[#17181A] p-6 text-center">
-          {failed || !game.bigBangId || game.sandboxUnavailable ? (
+          {failed || !game.providerGameId || game.sandboxUnavailable ? (
             <>
               <AlertTriangle className="h-6 w-6 text-[#F59E0B]" aria-hidden="true" />
               <h2 className="font-semibold text-[#F5F6F8]">Oyun hazırda əlçatan deyil</h2>
-              {game.bigBangId && !game.sandboxUnavailable && (
+              {game.providerGameId && !game.sandboxUnavailable && (
                 <button type="button" className="rounded-lg bg-[#087BFF] px-4 py-2 text-sm text-white" onClick={() => {
                   setFailed(false);
                   setAttempt((value) => value + 1);

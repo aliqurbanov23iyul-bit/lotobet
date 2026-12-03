@@ -20,7 +20,7 @@ export interface AccountSession {
 export interface HomeSection {
   id: string;
   title: string;
-  gameIds: number[];
+  gameIds: Array<number | string>;
 }
 
 export interface EditorialSection extends HomeSection {
@@ -39,15 +39,27 @@ export interface CatalogSettings {
   revision: number;
   sections: EditorialSection[];
   disabledProviders: string[];
-  gameOverrides: Record<number, GameOverride>;
+  gameOverrides: Record<string, GameOverride>;
 }
 
 export interface AdminCatalog {
   settings: CatalogSettings;
   catalog: {
+    nextOffset?: number | null;
     providers: Array<{ slug: string; name: string }>;
-    games: Array<{ id: number; title: string; provider: string; thumbnail: string | null; unavailable?: boolean }>;
+    games: Array<{ id: number | string; title: string; provider: string; thumbnail: string | null; unavailable?: boolean }>;
   };
+}
+
+export async function loadAdminCatalog(signal: AbortSignal): Promise<AdminCatalog> {
+  const result = await platformRequest<AdminCatalog>('/api/admin/catalog', 'GET', undefined, signal);
+  let offset = result.catalog.nextOffset;
+  while (typeof offset === 'number') {
+    const { catalog } = await platformRequest<AdminCatalog>('/api/admin/catalog?offset=' + offset, 'GET', undefined, signal);
+    result.catalog.games.push(...catalog.games);
+    offset = typeof catalog.nextOffset === 'number' && catalog.nextOffset > offset ? catalog.nextOffset : null;
+  }
+  return result;
 }
 
 export class PlatformRequestError extends Error {

@@ -3,7 +3,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { BrandConfig, DEFAULT_BRAND_CONFIG, VIRTUAL_CURRENCY_CODE } from '../config/brand';
 import { INITIAL_BANNERS } from '../config/banners';
 import { INITIAL_GAME_REGISTRY } from '../config/gameRegistry';
-import { fetchBigBangCatalog } from '../services/bigbang';
+import { fetchProviderCatalog } from '../services/bigbang';
 import { platformRequest, type AccountSession, type HomeSection } from '../services/platform';
 import {
   INITIAL_ADMIN_USERS,
@@ -170,12 +170,13 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const catalogQuery = currentPath === '/' || currentPath === '/profile' ? '?scope=home'
     : currentPath.startsWith('/games/section/') ? '?section=' + encodeURIComponent(currentPath.slice('/games/section/'.length))
     : currentPath.startsWith('/game/bigbang-') ? '?game=' + encodeURIComponent(currentPath.slice('/game/bigbang-'.length))
+    : currentPath.startsWith('/game/csa-') ? '?game=' + encodeURIComponent(currentPath.slice('/game/'.length))
     : currentPath === '/games' || currentPath.startsWith('/games/') || currentPath === '/favorites' || currentPath === '/recently-played' ? '' : null;
 
   useEffect(() => {
     if (catalogQuery === null) return;
     const request = new AbortController();
-    const load = () => fetchBigBangCatalog(request.signal, catalogQuery).then(result => {
+    const load = () => fetchProviderCatalog(request.signal, catalogQuery).then(result => {
       if (request.signal.aborted) return;
       setGames([...INITIAL_GAME_REGISTRY, ...result.games]);
       setHomeSections(result.sections);

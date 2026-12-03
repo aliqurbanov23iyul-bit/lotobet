@@ -4,18 +4,30 @@ import { GameCategory, GameLaunchType, type GameRegistryItem, type LanguageCode 
 interface CatalogResponse {
   sections?: HomeSection[];
   title?: string;
+  nextOffset?: number | null;
   providers: Array<{ slug: string; name: string; logo: string | null }>;
-  games: Array<{ id: number; title: string; provider: string; name?: string; thumbnail: string | null; gameType: string | null; isNew?: boolean; isPopular?: boolean; unavailable?: boolean }>;
+  games: Array<{ id: number | string; title: string; provider: string; name?: string; thumbnail: string | null; gameType: string | null; isNew?: boolean; isPopular?: boolean; unavailable?: boolean; mobileSupported?: boolean }>;
 }
 
-export async function fetchBigBangCatalog(signal: AbortSignal, query: string) {
+export async function fetchProviderCatalog(signal: AbortSignal, query: string) {
   const response = await fetch('/api/games/catalog' + query, { signal });
   if (!response.ok) throw new Error('catalog unavailable');
   const catalog: CatalogResponse = await response.json();
+  const pages = [...catalog.games];
+  let offset = catalog.nextOffset;
+  while (typeof offset === 'number') {
+    const params = new URLSearchParams(query);
+    params.set('offset', String(offset));
+    const next = await fetch('/api/games/catalog?' + params, { signal });
+    if (!next.ok) throw new Error('catalog page unavailable');
+    const page: CatalogResponse = await next.json();
+    pages.push(...page.games);
+    offset = typeof page.nextOffset === 'number' && page.nextOffset > offset ? page.nextOffset : null;
+  }
   const providers = new Map(catalog.providers.map((provider) => [provider.slug, provider.name]));
-  const games: GameRegistryItem[] = catalog.games.map((game) => ({
-    id: 'bigbang-' + game.id,
-    slug: 'bigbang-' + game.id,
+  const games: GameRegistryItem[] = pages.map((game) => ({
+    id: typeof game.id === 'number' ? 'bigbang-' + game.id : game.id,
+    slug: typeof game.id === 'number' ? 'bigbang-' + game.id : game.id,
     title: game.title,
     description: '',
     provider: providers.get(game.provider) ?? game.provider,
@@ -23,12 +35,12 @@ export async function fetchBigBangCatalog(signal: AbortSignal, query: string) {
     category: game.gameType === 'crash' ? GameCategory.MINI : game.gameType === 'live' ? GameCategory.CLASSIC : GameCategory.SLOTS,
     coverImage: game.thumbnail ?? undefined,
     visualTheme: 'classic_777',
-    mobileSupported: true,
+    mobileSupported: game.mobileSupported ?? true,
     desktopSupported: true,
     launchType: GameLaunchType.EXTERNAL_SANDBOX,
     launchUrl: null,
     enabled: true,
-    bigBangId: game.id,
+    providerGameId: game.id,
     sandboxUnavailable: game.unavailable,
     isNew: game.isNew,
     isPopular: game.isPopular,
@@ -42,11 +54,11 @@ interface Launch {
   currency: string | null;
 }
 
-export async function launchBigBangGame(gameId: number, language: LanguageCode): Promise<Launch> {
+export async function launchProviderGame(gameId: number | string, language: LanguageCode): Promise<Launch> {
   const response = await fetch('/api/games/launch', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ gameId, language }),
+    body: JSON.stringify({ gameId, language, device: matchMedia('(pointer: coarse)').matches ? 'mobile' : 'desktop' }),
   });
   if (!response.ok) throw new Error('launch unavailable');
   return response.json();

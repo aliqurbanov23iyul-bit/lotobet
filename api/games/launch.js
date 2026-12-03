@@ -3,17 +3,25 @@ import { launchProviderGame, providerRequest, sandboxKey } from '../../server/bi
 import { guestPlayer, newGuest } from '../../server/bigbang/signatures.js';
 import { cachedCatalog, readSettings, visibleCatalog } from '../../server/platform/catalog.js';
 import { walletMode, walletStore } from '../../server/bigbang/store.js';
+import { csaClient } from '../../server/csa/client.js';
 
 export default route('POST', async (request) => {
   requireSameOrigin(request);
   const { payload } = await readJson(request);
   const gameId = payload.gameId;
+  const language = ['az', 'en', 'tr', 'ru'].includes(payload.language) ? payload.language : 'az';
+  const returnUrl = new URL('/games', request.url).href;
+  if (typeof gameId === 'string' && /^csa-[A-Za-z0-9_-]{1,80}$/.test(gameId)) {
+    const [catalog, settings] = await Promise.all([cachedCatalog('csa'), readSettings()]);
+    const game = visibleCatalog(catalog, settings).games.find(entry => entry.id === gameId);
+    if (!game || game.unavailable) throw new HttpError(404, 'CSA demo unavailable');
+    const device = payload.device === 'mobile' && game.mobileSupported ? 'mobile' : 'desktop';
+    return response(await csaClient().demo({ id: gameId.slice(4), language: language === 'az' ? 'en' : language, device, returnUrl }));
+  }
   if (!Number.isSafeInteger(gameId) || gameId < 1) throw new HttpError(400, 'invalid game ID');
   const [catalog, settings] = await Promise.all([cachedCatalog(), readSettings()]);
   const game = visibleCatalog(catalog, settings).games.find(entry => entry.id === gameId);
   if (!game || game.unavailable) throw new HttpError(404, 'sandbox launch unavailable');
-  const language = ['az', 'en', 'tr', 'ru'].includes(payload.language) ? payload.language : 'az';
-  const returnUrl = new URL('/games', request.url).href;
   const key = sandboxKey();
   let player;
   let cookie;

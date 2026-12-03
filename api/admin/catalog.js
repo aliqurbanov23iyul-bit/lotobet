@@ -1,12 +1,14 @@
 import { HttpError, readJson, requireSameOrigin, response, route } from '../../server/bigbang/http.js';
-import { cachedCatalog, defaultSettings, readSettings, validatedSettings, visibleCatalog } from '../../server/platform/catalog.js';
+import { activeCatalogProvider, cachedCatalog, defaultSettings, paginateCsaCatalog, readSettings, validatedSettings, visibleCatalog } from '../../server/platform/catalog.js';
 import { platformDatabase } from '../../server/platform/database.js';
 import { requireUser } from '../../server/platform/session.js';
 
 const get = route('GET', async (request) => {
   await requireUser(request, platformDatabase(), true);
   const [settings, catalog] = await Promise.all([readSettings(), cachedCatalog()]);
-  return response({ settings, catalog: visibleCatalog(catalog, defaultSettings) });
+  const view = visibleCatalog(catalog, defaultSettings);
+  return response({ settings, catalog: activeCatalogProvider() === 'csa'
+    ? paginateCsaCatalog(view, new URL(request.url).searchParams) : view });
 });
 const put = route('PUT', async (request) => {
   requireSameOrigin(request);
