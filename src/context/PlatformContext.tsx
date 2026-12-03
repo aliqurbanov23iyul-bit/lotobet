@@ -4,15 +4,14 @@ import { BrandConfig, DEFAULT_BRAND_CONFIG, VIRTUAL_CURRENCY_CODE } from '../con
 import { INITIAL_BANNERS } from '../config/banners';
 import { INITIAL_GAME_REGISTRY } from '../config/gameRegistry';
 import { fetchBigBangCatalog } from '../services/bigbang';
+import { platformRequest, type AccountSession, type HomeSection } from '../services/platform';
 import {
   INITIAL_ADMIN_USERS,
   INITIAL_AUDIT_LOGS,
   INITIAL_BONUSES,
-  INITIAL_NOTIFICATIONS,
   INITIAL_PROMOTIONS,
   INITIAL_SESSIONS,
   INITIAL_SUPPORT_TICKETS,
-  INITIAL_TRANSACTIONS,
   INITIAL_USER,
 } from '../config/seedData';
 import { TRANSLATIONS, TranslationStrings } from '../i18n/translations';
@@ -41,6 +40,11 @@ export type HistoryModalTab = 'all' | 'balance' | 'bonuses';
 
 const LANG_STORAGE_KEY = 'lotobet_lang';
 
+function emptyUser(language: LanguageCode): UserProfile {
+  return { ...INITIAL_USER, language, publicId: '', fullName: '', username: '', email: '', phone: '', birthDate: '',
+    emailVerified: false, avatarUrl: '', role: 'player', vipTier: 'bronze', virtualBalance: 0, bonusBalance: 0, demoFreeSpins: 0 };
+}
+
 function getInitialLanguage(): LanguageCode {
   if (typeof window !== 'undefined') {
     const stored = window.localStorage.getItem(LANG_STORAGE_KEY);
@@ -60,9 +64,9 @@ interface PlatformContextValue {
   isAuthenticated: boolean;
   systemState: SystemScreenState;
   setSystemState: (state: SystemScreenState) => void;
-  continueAsGuest: () => void;
-  loginDemo: (usernameOrEmail: string) => void;
-  registerDemo: (username: string, email: string) => void;
+  account: AccountSession | null;
+  authReady: boolean;
+  setAccount: (account: AccountSession | null) => void;
   logout: () => void;
   updateUser: (patch: Partial<UserProfile>) => void;
   setLanguage: (lang: LanguageCode) => void;
@@ -71,6 +75,8 @@ interface PlatformContextValue {
   // Catalog
   games: GameRegistryItem[];
   catalogStatus: 'loading' | 'ready' | 'unavailable';
+  homeSections: HomeSection[];
+  catalogTitle: string;
   toggleGameEnabled: (gameId: string) => void;
   favoriteIds: string[];
   toggleFavorite: (gameId: string) => void;
@@ -150,46 +156,55 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   });
 
   const [brandConfig, setBrandConfig] = useState<BrandConfig>(DEFAULT_BRAND_CONFIG);
-  const [user, setUser] = useState<UserProfile>(() => ({
-    ...INITIAL_USER,
-    language: getInitialLanguage(),
-    ...(import.meta.env.DEV ? { role: 'admin' as const } : {
-      publicId: String(crypto.getRandomValues(new Uint32Array(1))[0] % 90_000_000 + 10_000_000),
-      fullName: '',
-      username: 'Qonaq',
-      birthDate: '',
-      phone: '',
-      email: '',
-      emailVerified: false,
-      vipTier: 'bronze' as const,
-    }),
-  }));
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(true);
+  const [user, setUser] = useState<UserProfile>(() => emptyUser(getInitialLanguage()));
+  const [account, setAccountState] = useState<AccountSession | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const isAuthenticated = account !== null;
   const [systemState, setSystemState] = useState<SystemScreenState>('ready');
 
   const [games, setGames] = useState<GameRegistryItem[]>(INITIAL_GAME_REGISTRY);
   const [catalogStatus, setCatalogStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading');
 
+  const [homeSections, setHomeSections] = useState<HomeSection[]>([]);
+  const [catalogTitle, setCatalogTitle] = useState('');
+  const catalogQuery = currentPath === '/' || currentPath === '/profile' ? '?scope=home'
+    : currentPath.startsWith('/games/section/') ? '?section=' + encodeURIComponent(currentPath.slice('/games/section/'.length))
+    : currentPath.startsWith('/game/bigbang-') ? '?game=' + encodeURIComponent(currentPath.slice('/game/bigbang-'.length))
+    : currentPath === '/games' || currentPath.startsWith('/games/') || currentPath === '/favorites' || currentPath === '/recently-played' ? '' : null;
+
   useEffect(() => {
+    if (catalogQuery === null) return;
     const request = new AbortController();
-    fetchBigBangCatalog(request.signal).then((catalog) => {
+    const load = () => fetchBigBangCatalog(request.signal, catalogQuery).then(result => {
       if (request.signal.aborted) return;
-      setGames([...INITIAL_GAME_REGISTRY, ...catalog]);
+      setGames([...INITIAL_GAME_REGISTRY, ...result.games]);
+      setHomeSections(result.sections);
+      setCatalogTitle(result.title);
       setCatalogStatus('ready');
     }).catch(() => {
-      if (!request.signal.aborted) setCatalogStatus('unavailable');
+      if (request.signal.aborted) return;
+      setGames(INITIAL_GAME_REGISTRY);
+      setHomeSections([]);
+      setCatalogTitle('');
+      setCatalogStatus('unavailable');
     });
-    return () => request.abort();
-  }, []);
+    setCatalogStatus('loading');
+    void load();
+    const interval = catalogQuery === '?scope=home' ? window.setInterval(load, 60_000) : undefined;
+    return () => {
+      request.abort();
+      if (interval !== undefined) window.clearInterval(interval);
+    };
+  }, [catalogQuery]);
   const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
   const [recentlyPlayedIds, setRecentlyPlayedIds] = useState<string[]>([]);
   const [selectedGame, setSelectedGame] = useState<GameRegistryItem | null>(null);
 
   const [banners, setBanners] = useState<BannerItem[]>(INITIAL_BANNERS);
   const [promotions] = useState<PromotionItem[]>(INITIAL_PROMOTIONS);
-  const [transactions, setTransactions] = useState<TransactionItem[]>(import.meta.env.DEV ? INITIAL_TRANSACTIONS : []);
+  const [transactions, setTransactions] = useState<TransactionItem[]>([]);
   const [bonuses, setBonuses] = useState<BonusItem[]>(INITIAL_BONUSES);
-  const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [tickets, setTickets] = useState<SupportTicket[]>(import.meta.env.DEV ? INITIAL_SUPPORT_TICKETS : []);
   const [sessions, setSessions] = useState<UserSessionInfo[]>(import.meta.env.DEV ? INITIAL_SESSIONS : []);
   const [adminUsers, setAdminUsers] = useState<AdminUserRecord[]>(import.meta.env.DEV ? INITIAL_ADMIN_USERS : []);
@@ -354,49 +369,53 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [addDemoTransaction]
   );
 
-  const continueAsGuest = useCallback(() => {
-    setIsAuthenticated(true);
-    setSystemState('ready');
-    navigate('/');
-  }, [navigate]);
+  const setAccount = useCallback((next: AccountSession | null) => {
+    setAccountState(next);
+    setUser(previous => next ? {
+      ...previous,
+      publicId: next.publicId,
+      username: next.username,
+      email: next.email,
+      emailVerified: true,
+      role: next.role,
+      virtualBalance: next.virtualBalance,
+      bonusBalance: next.bonusBalance,
+      demoFreeSpins: next.freeSpins,
+    } : emptyUser(previous.language));
+    setTransactions(next?.wheelHistory.map(entry => {
+      const date = new Date(entry.created_at);
+      return {
+        id: entry.request_id, referenceCode: entry.request_id, type: TransactionType.WHEEL_REWARD, status: TransactionStatus.SUCCESS,
+        title: 'Şans çarxı', amount: entry.amount_cents / 100, currency: VIRTUAL_CURRENCY_CODE,
+        date: date.toLocaleDateString('az-AZ'), time: date.toLocaleTimeString('az-AZ', { hour: '2-digit', minute: '2-digit' }),
+        note: 'Virtual mükafat', isDemo: true,
+      };
+    }) ?? []);
+  }, []);
 
-  const loginDemo = useCallback(
-    (usernameOrEmail: string) => {
-      const cleanName = usernameOrEmail.includes('@')
-        ? usernameOrEmail.split('@')[0]
-        : usernameOrEmail || 'rashad_m';
-      setUser((prev) => ({ ...prev, username: cleanName }));
-      continueAsGuest();
-      showToast('Brauzer seansı başladıldı', 'success');
-    },
-    [continueAsGuest, showToast]
-  );
+  useEffect(() => {
+    const request = new AbortController();
+    platformRequest<{ user: AccountSession }>('/api/auth/session', 'GET', undefined, request.signal).then(result => {
+      if (!request.signal.aborted) setAccount(result.user);
+    }).catch(() => {}).finally(() => { if (!request.signal.aborted) setAuthReady(true); });
+    return () => request.abort();
+  }, [setAccount]);
 
-  const registerDemo = useCallback(
-    (username: string, email: string) => {
-      const random8 = String(Math.floor(10000000 + Math.random() * 89999999));
-      setUser((prev) => ({
-        ...prev,
-        publicId: random8,
-        username,
-        email,
-        emailVerified: false,
-      }));
-      setIsAuthenticated(true);
-      showToast('Qeydiyyat tamamlandı. E-mail təsdiqini tamamlayın.', 'success');
-      navigate('/verify-email');
-    },
-    [navigate, showToast]
-  );
-
-  const logout = useCallback(() => {
-    setProfileModalOpen(false);
-    setWalletModalOpen(false);
-    setHistoryModalOpen(false);
-    setIsAuthenticated(false);
-    showToast('Hesabdan çıxış edildi', 'info');
-    navigate('/login');
-  }, [navigate, showToast]);
+  const logout = useCallback(async () => {
+    try {
+      await platformRequest('/api/auth/session', 'POST', { action: 'logout' });
+      setProfileModalOpen(false);
+      setWalletModalOpen(false);
+      setHistoryModalOpen(false);
+      setFavoriteIds([]);
+      setRecentlyPlayedIds([]);
+      setAccount(null);
+      showToast('Hesabdan çıxış edildi', 'info');
+      navigate('/login');
+    } catch {
+      showToast('Çıxış alınmadı. Bir az sonra yenidən yoxla.', 'error');
+    }
+  }, [navigate, setAccount, showToast]);
 
   const updateUser = useCallback((patch: Partial<UserProfile>) => {
     setUser((prev) => ({ ...prev, ...patch }));
@@ -575,15 +594,17 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         isAuthenticated,
         systemState,
         setSystemState,
-        continueAsGuest,
-      loginDemo,
-        registerDemo,
+        account,
+        authReady,
+        setAccount,
         logout,
         updateUser,
         setLanguage,
         t,
         games,
         catalogStatus,
+        homeSections,
+        catalogTitle,
         toggleGameEnabled,
         favoriteIds,
         toggleFavorite,

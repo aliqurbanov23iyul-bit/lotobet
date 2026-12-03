@@ -1,16 +1,19 @@
+import type { HomeSection } from './platform';
 import { GameCategory, GameLaunchType, type GameRegistryItem, type LanguageCode } from '../types';
 
 interface CatalogResponse {
+  sections?: HomeSection[];
+  title?: string;
   providers: Array<{ slug: string; name: string; logo: string | null }>;
-  games: Array<{ id: number; title: string; provider: string; name?: string; thumbnail: string | null; gameType: string | null }>;
+  games: Array<{ id: number; title: string; provider: string; name?: string; thumbnail: string | null; gameType: string | null; isNew?: boolean; isPopular?: boolean; unavailable?: boolean }>;
 }
 
-export async function fetchBigBangCatalog(signal: AbortSignal): Promise<GameRegistryItem[]> {
-  const response = await fetch('/api/games/catalog', { signal });
+export async function fetchBigBangCatalog(signal: AbortSignal, query: string) {
+  const response = await fetch('/api/games/catalog' + query, { signal });
   if (!response.ok) throw new Error('catalog unavailable');
   const catalog: CatalogResponse = await response.json();
   const providers = new Map(catalog.providers.map((provider) => [provider.slug, provider.name]));
-  return catalog.games.map((game) => ({
+  const games: GameRegistryItem[] = catalog.games.map((game) => ({
     id: 'bigbang-' + game.id,
     slug: 'bigbang-' + game.id,
     title: game.title,
@@ -26,7 +29,11 @@ export async function fetchBigBangCatalog(signal: AbortSignal): Promise<GameRegi
     launchUrl: null,
     enabled: true,
     bigBangId: game.id,
+    sandboxUnavailable: game.unavailable,
+    isNew: game.isNew,
+    isPopular: game.isPopular,
   }));
+  return { games, sections: catalog.sections ?? [], title: catalog.title ?? '' };
 }
 
 interface Launch {

@@ -15,7 +15,7 @@ interface GamesCatalogPageProps {
 export const GamesCatalogPage: React.FC<GamesCatalogPageProps> = ({
   initialCategory = GameCategory.ALL,
 }) => {
-  const { games, catalogStatus, favoriteIds, recentlyPlayedIds, t } = usePlatform();
+  const { games, catalogTitle, catalogStatus, favoriteIds, recentlyPlayedIds, t } = usePlatform();
 
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<GameCategory>(
@@ -99,13 +99,13 @@ export const GamesCatalogPage: React.FC<GamesCatalogPageProps> = ({
     { value: 'az', label: t.gamesPage.sortAZ },
   ];
 
-  const pageHeading = onlyRecent
+  const pageHeading = catalogTitle || (onlyRecent
     ? t.gamesPage.recentTitle
     : onlyPopular
     ? t.gamesPage.popularTitle
     : category === GameCategory.FAVORITES
     ? t.gamesPage.favoritesTitle
-    : t.gamesPage.allTitle;
+    : t.gamesPage.allTitle);
 
   const hasActiveFilters = Boolean(query) || provider !== 'all' || category !== GameCategory.ALL || onlyPopular || onlyRecent;
 

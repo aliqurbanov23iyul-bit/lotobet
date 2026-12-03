@@ -3,7 +3,7 @@ import { Gamepad2 as GameController, Gift, House, Sparkles as Sparkle, User } fr
 import { usePlatform } from '../../context/PlatformContext';
 
 export const MobileBottomNav: React.FC = () => {
-  const { currentPath, navigate, setProfileModalOpen, profileModalOpen, t } = usePlatform();
+  const { currentPath, navigate, setProfileModalOpen, isAuthenticated, profileModalOpen, t } = usePlatform();
 
   const items = [
     {
@@ -34,7 +34,7 @@ export const MobileBottomNav: React.FC = () => {
       label: t.nav.profile,
       icon: User,
       active: profileModalOpen || currentPath === '/profile',
-      onClick: () => setProfileModalOpen(true),
+      onClick: () => isAuthenticated ? setProfileModalOpen(true) : navigate('/login'),
     },
   ];
 

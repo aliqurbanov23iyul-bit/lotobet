@@ -26,12 +26,7 @@ import { BonusesPage } from './components/pages/BonusesPage';
 import { FreeMoneyPage } from './components/pages/FreeMoneyPage';
 import { PromotionsPage } from './components/pages/PromotionsPage';
 import { VipClubPage } from './components/pages/VipClubPage';
-import {
-  LoginPage,
-  PasswordResetFlowPage,
-  RegisterPage,
-  VerifyEmailPage,
-} from './components/auth/AuthPages';
+import { LoginPage, RegisterPage } from './components/auth/AuthPages';
 import {
   FloatingSupportWidget,
   SupportChoiceModal,
@@ -44,47 +39,38 @@ import {
   NotificationsPage,
   SettingsPage,
 } from './components/pages/AccountAndInfoPages';
-import { AdminPanelPage } from './components/admin/AdminPanelPage';
-
-const ACCOUNT_ROUTES = ['/login', '/register', '/forgot-password', '/reset-password', '/verify-email'];
+import { CatalogAdminPage } from './components/admin/CatalogAdminPage';
 
 const AppRouterContent: React.FC = () => {
-  const { currentPath, navigate, games, catalogStatus, setProfileModalOpen, continueAsGuest, t } = usePlatform();
+  const { currentPath, navigate, games, catalogStatus, setProfileModalOpen, isAuthenticated, authReady, user, t } = usePlatform();
 
   useEffect(() => {
-    if (currentPath === '/profile') {
+    if (currentPath === '/profile' && isAuthenticated) {
       setProfileModalOpen(true);
     }
-  }, [currentPath, setProfileModalOpen]);
+  }, [currentPath, setProfileModalOpen, isAuthenticated]);
 
-  if (import.meta.env.PROD && ACCOUNT_ROUTES.includes(currentPath)) {
-    return (
-      <main className="min-h-screen grid place-items-center bg-[#141414] p-4 text-[#F5F6F8]">
-        <div className="w-full max-w-md space-y-5 rounded-2xl border border-[#303238] bg-[#1C1D20] p-6 text-center">
-          <h1 className="text-xl font-bold">Hesab xidməti hazırda əlçatan deyil</h1>
-          <button type="button" onClick={continueAsGuest} className="min-h-11 rounded-xl bg-[#087BFF] px-5 font-semibold text-white hover:bg-[#006BE6]">
-            Qonaq kimi davam et
-          </button>
-        </div>
+  if (currentPath === '/admin') {
+    if (!authReady) return <p role="status" className="p-8">Sessiya yoxlanılır…</p>;
+    if (!isAuthenticated) return <LoginPage admin />;
+    if (user.role !== 'admin') return (
+      <main className="p-8 space-y-4 text-[#F5F6F8]">
+        <h1 className="text-xl font-bold">Admin icazəsi tələb olunur</h1>
+        <button type="button" className="rounded-xl bg-[#24262A] p-3" onClick={() => navigate('/')}>Ana səhifə</button>
       </main>
     );
+    return <CatalogAdminPage />;
   }
 
-  // Local account screens
-  if (currentPath === '/login') return <LoginPage />;
-  if (currentPath === '/register') return <RegisterPage />;
-  if (currentPath === '/forgot-password') return <PasswordResetFlowPage initialStep="email" />;
-  if (currentPath === '/reset-password') return <PasswordResetFlowPage initialStep="new_password" />;
-  if (currentPath === '/verify-email') return <VerifyEmailPage />;
-
-  // The local console has no server-side administrator authentication.
-  if (import.meta.env.DEV && currentPath === '/admin') return <AdminPanelPage />;
+  if (currentPath === '/register') return <RegisterPage key="register" />;
+  if (['/login', '/verify-email', '/forgot-password', '/reset-password'].includes(currentPath) ||
+    (currentPath === '/profile' && authReady && !isAuthenticated)) return <LoginPage key="login" />;
 
   const renderMainContent = () => {
     if (currentPath === '/' || currentPath === '/profile') {
       return <HomePage />;
     }
-    if (currentPath === '/games') {
+    if (currentPath === '/games' || currentPath.startsWith('/games/section/')) {
       return <GamesCatalogPage initialCategory={GameCategory.ALL} />;
     }
     if (currentPath === '/games/slots') {
@@ -182,16 +168,19 @@ const AppRouterContent: React.FC = () => {
   );
 };
 
+function AccountOverlays() {
+  const { isAuthenticated } = usePlatform();
+  if (!isAuthenticated) return null;
+  return <><ProfileModal /><TransactionHistoryModal /><WalletModal /><BonusCodeModal /></>;
+}
+
 export default function App() {
   return (
     <PlatformProvider>
       <AppRouterContent />
       <LanguageModal />
       <SupportChoiceModal />
-      <ProfileModal />
-      <TransactionHistoryModal />
-      <WalletModal />
-      <BonusCodeModal />
+      <AccountOverlays />
       <GameDetailsModal />
       <SystemStateOverlay />
       <ToastContainer />

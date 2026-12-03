@@ -1,6 +1,7 @@
 import { HttpError, readJson, requireSameOrigin, response, route } from '../../server/bigbang/http.js';
 import { launchProviderGame, providerRequest, sandboxKey } from '../../server/bigbang/provider.js';
 import { guestPlayer, newGuest } from '../../server/bigbang/signatures.js';
+import { cachedCatalog, readSettings, visibleCatalog } from '../../server/platform/catalog.js';
 import { walletMode, walletStore } from '../../server/bigbang/store.js';
 
 export default route('POST', async (request) => {
@@ -8,6 +9,9 @@ export default route('POST', async (request) => {
   const { payload } = await readJson(request);
   const gameId = payload.gameId;
   if (!Number.isSafeInteger(gameId) || gameId < 1) throw new HttpError(400, 'invalid game ID');
+  const [catalog, settings] = await Promise.all([cachedCatalog(), readSettings()]);
+  const game = visibleCatalog(catalog, settings).games.find(entry => entry.id === gameId);
+  if (!game || game.unavailable) throw new HttpError(404, 'sandbox launch unavailable');
   const language = ['az', 'en', 'tr', 'ru'].includes(payload.language) ? payload.language : 'az';
   const returnUrl = new URL('/games', request.url).href;
   const key = sandboxKey();

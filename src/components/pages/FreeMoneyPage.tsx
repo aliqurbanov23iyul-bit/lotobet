@@ -1,13 +1,17 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { CheckCircle, Info, Sparkles as Sparkle } from 'lucide-react';
 import { WHEEL_SEGMENTS } from '../../config/seedData';
 import { usePlatform } from '../../context/PlatformContext';
 import { WheelSegment } from '../../types';
-import { calculateWheelTargetAngle, selectWheelPrize } from '../../utils/platformLogic';
+import { calculateWheelTargetAngle } from '../../utils/platformLogic';
 import { ModalShell } from '../ui/ModalShell';
+import { platformRequest, PlatformRequestError, type WheelEntry } from '../../services/platform';
 
 export const FreeMoneyPage: React.FC = () => {
-  const { adjustDemoBalance, addDemoSpins, t } = usePlatform();
+  const { account, setAccount, navigate, t } = usePlatform();
+  const [message, setMessage] = useState('');
+  const pendingSpin = useRef<string | null>(null);
+  const running = useRef(false);
   const [rotation, setRotation] = useState(0);
   const [spinning, setSpinning] = useState(false);
   const [wonSegment, setWonSegment] = useState<WheelSegment | null>(null);
@@ -15,26 +19,39 @@ export const FreeMoneyPage: React.FC = () => {
 
   const sliceAngle = 360 / WHEEL_SEGMENTS.length;
 
-  const handleSpin = () => {
-    if (spinning) return;
-    const { segment, index } = selectWheelPrize(WHEEL_SEGMENTS);
-    const target = calculateWheelTargetAngle(rotation, index, WHEEL_SEGMENTS.length, 5);
-    setSpinning(true);
-    setRotation(target);
-
-    setTimeout(() => {
-      setSpinning(false);
-      setWonSegment(segment);
-      setResultModalOpen(true);
-
-      if (segment.category === 'demo_spins') {
-        addDemoSpins(segment.value, `Şans çarxı — ${segment.label}`);
-      } else if (segment.category === 'virtual_bonus') {
-        adjustDemoBalance(segment.value, `Şans çarxı — ${segment.label}`, true);
-      } else {
-        adjustDemoBalance(segment.value, `Şans çarxı — ${segment.label}`, false);
+  const eligible = account?.wheelEligible === true;
+  const handleSpin = async () => {
+    if (!account || !eligible || running.current) return;
+    running.current = true;
+    setMessage('');
+    pendingSpin.current ??= crypto.randomUUID();
+    try {
+      const result = await platformRequest<{
+        segment: number; virtual_cents: number; bonus_cents: number; free_spins: number;
+        wheel_eligible: boolean; wheel_history: WheelEntry[];
+      }>('/api/wheel/spin', 'POST', { requestId: pendingSpin.current });
+      const index = result.segment - 1;
+      const segment = WHEEL_SEGMENTS[index];
+      if (!segment) throw new Error('Invalid segment');
+      pendingSpin.current = null;
+      setSpinning(true);
+      setRotation(calculateWheelTargetAngle(rotation, index, WHEEL_SEGMENTS.length, 5));
+      setAccount({ ...account, virtualBalance: result.virtual_cents / 100, bonusBalance: result.bonus_cents / 100,
+        freeSpins: result.free_spins, wheelEligible: result.wheel_eligible, wheelHistory: result.wheel_history });
+      window.setTimeout(() => {
+        setSpinning(false);
+        setWonSegment(segment);
+        setResultModalOpen(true);
+        running.current = false;
+      }, 3200);
+    } catch (reason) {
+      running.current = false;
+      if (reason instanceof PlatformRequestError && reason.status === 403) {
+        pendingSpin.current = null;
+        setAccount({ ...account, wheelEligible: false });
       }
-    }, 3200);
+      setMessage('Çarx hazırda çevrilə bilmədi. Uyğun mədaxili və bağlantını yoxla.');
+    }
   };
 
   const describeArc = (cx: number, cy: number, r: number, startDeg: number, endDeg: number) => {
@@ -54,7 +71,7 @@ export const FreeMoneyPage: React.FC = () => {
         <h1 className="text-[28px] sm:text-[32px] font-bold text-[#F5F6F8] tracking-tight leading-tight">
           {t.freeMoney.title}
         </h1>
-        <p className="text-[14px] sm:text-[15px] text-[#B4BAC6] mt-1.5">{t.freeMoney.subtitle}</p>
+        <p className="text-[14px] sm:text-[15px] text-[#B4BAC6] mt-1.5">Hər təsdiqlənmiş, ən azı 17 ₼ mədaxil bir çevirmə haqqı açır.</p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
@@ -113,7 +130,7 @@ export const FreeMoneyPage: React.FC = () => {
 
               <button
                 type="button"
-                disabled={spinning}
+                disabled={spinning || !eligible}
                 onClick={handleSpin}
                 aria-label={t.freeMoney.spinBtn}
                 className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-16 h-16 rounded-full bg-[#087BFF] hover:bg-[#006BE6] disabled:opacity-70 text-white text-[13px] font-bold shadow-lg border-2 border-[#1C1D20] flex items-center justify-center transition-colors"
@@ -125,13 +142,17 @@ export const FreeMoneyPage: React.FC = () => {
 
           <button
             type="button"
-            disabled={spinning}
+            disabled={spinning || !eligible}
             onClick={handleSpin}
             className="mt-6 h-12 px-7 rounded-xl bg-[#087BFF] hover:bg-[#006BE6] disabled:opacity-60 text-white text-[15px] font-semibold inline-flex items-center gap-2 transition-colors"
           >
             <Sparkle className="w-5 h-5" />
             <span>{spinning ? t.freeMoney.spinningBtn : t.freeMoney.spinBtn}</span>
           </button>
+          {!eligible && <div className="mt-3 text-center text-sm text-[#B4BAC6]">
+            {account ? 'Uyğun, təsdiqlənmiş mədaxil yoxdur.' : <button type="button" className="text-[#9ACDFF] underline" onClick={() => navigate('/login')}>Hesaba daxil ol</button>}
+          </div>}
+          {message && <p role="alert" className="mt-3 text-sm text-[#FCA5A5]">{message}</p>}
         </div>
 
         <div className="lg:col-span-5 rounded-2xl bg-[#1C1D20] border border-[#303238] p-5 sm:p-6 space-y-4">
@@ -165,7 +186,7 @@ export const FreeMoneyPage: React.FC = () => {
 
           <div className="rounded-xl bg-[#24262A] border border-[#303238] p-4 flex items-start gap-3 text-[13px] text-[#B4BAC6] leading-relaxed">
             <Info className="w-5 h-5 text-[#087BFF] shrink-0 mt-0.5" />
-            <span>{t.freeMoney.disclaimer}</span>
+            <span>Hesabın virtual balansı və bonusları mədaxil kimi sayılmır.</span>
           </div>
         </div>
       </div>

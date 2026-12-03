@@ -1,4 +1,5 @@
 import React from 'react';
+import { SafeImage } from '../ui/SafeImage';
 import { GameVisualTheme } from '../../types';
 
 interface GameCoverArtProps {
@@ -82,13 +83,7 @@ export const GameCoverArt: React.FC<GameCoverArtProps> = ({
 }) => {
   if (coverImage) {
     return (
-      <img
-        src={coverImage}
-        alt={title}
-        loading="lazy"
-        referrerPolicy="no-referrer"
-        className="w-full h-full object-cover"
-      />
+      <SafeImage key={coverImage} src={coverImage} alt={title} className="w-full h-full object-cover" />
     );
   }
 
@@ -200,8 +195,6 @@ export const GameCoverArt: React.FC<GameCoverArtProps> = ({
 
       {/* Bottom subtle motif bar */}
       <div className="relative z-10 flex items-center justify-between text-[10px] font-medium text-white/55 tracking-wide">
-        <span>Şablon</span>
-        <span>3:4</span>
       </div>
     </div>
   );

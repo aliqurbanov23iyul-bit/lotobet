@@ -1,5 +1,5 @@
 import React from 'react';
-import { Heart, Play } from 'lucide-react';
+import { Heart, LockKeyhole, Play } from 'lucide-react';
 import { GameRegistryItem } from '../../types';
 import { usePlatform } from '../../context/PlatformContext';
 import { GameCoverArt } from './GameCoverArt';
@@ -24,7 +24,7 @@ export const GameCard: React.FC<GameCardProps> = ({ game, onOpenDetails }) => {
 
   const handleLaunch = (e: React.MouseEvent) => {
     e.stopPropagation();
-    navigate(`/game/${game.slug}`);
+    if (!game.sandboxUnavailable) navigate(`/game/${game.slug}`);
   };
 
   const handleFavorite = (e: React.MouseEvent) => {
@@ -34,7 +34,7 @@ export const GameCard: React.FC<GameCardProps> = ({ game, onOpenDetails }) => {
 
   return (
     <div className="group flex flex-col">
-      <div className="relative w-full aspect-[3/4] rounded-[12px] overflow-hidden bg-[#24262A] border border-[#303238] transition-transform duration-150 md:group-hover:scale-[1.02]">
+      <div className="relative w-full aspect-[3/4] rounded-[15px] overflow-hidden bg-[#24262A] border border-[#303238] transition-transform duration-200 md:group-hover:scale-[1.02]">
         <button
           type="button"
           onClick={handleOpen}
@@ -48,6 +48,8 @@ export const GameCard: React.FC<GameCardProps> = ({ game, onOpenDetails }) => {
             coverImage={game.coverImage}
           />
         </button>
+
+        <span className="pointer-events-none absolute left-2 top-2 max-w-[calc(100%-3rem)] truncate rounded-md bg-[#141414]/85 px-2 py-1 text-[10px] font-semibold text-white">{game.provider}</span>
 
         {/* Desktop hover overlay */}
         <div className="hidden md:flex absolute inset-0 bg-black/55 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 flex-col items-center justify-center p-3 pointer-events-none">
@@ -65,13 +67,14 @@ export const GameCard: React.FC<GameCardProps> = ({ game, onOpenDetails }) => {
           <button
             type="button"
             onClick={handleLaunch}
-            aria-label={`${game.title} oyununa keç`}
+            disabled={game.sandboxUnavailable}
+            aria-label={game.sandboxUnavailable ? game.title + ' — açılış əlçatan deyil' : game.title + ' oyununa keç'}
             className="pointer-events-auto w-11 h-11 rounded-full bg-[#087BFF] hover:bg-[#006BE6] text-white flex items-center justify-center shadow-lg transition-transform duration-150 hover:scale-105"
           >
-            <Play className="w-5 h-5 fill-current ml-0.5" />
+            {game.sandboxUnavailable ? <LockKeyhole className="size-5" /> : <Play className="w-5 h-5 fill-current ml-0.5" />}
           </button>
           <span className="mt-2 text-[11px] font-medium text-white/90 text-center line-clamp-1">
-            Oyuna keç
+            {game.sandboxUnavailable ? 'Açılış hazırda əlçatan deyil' : 'Sandbox-da aç'}
           </span>
         </div>
 
@@ -93,12 +96,12 @@ export const GameCard: React.FC<GameCardProps> = ({ game, onOpenDetails }) => {
         <button
           type="button"
           onClick={handleOpen}
-          className="text-left text-xs sm:text-sm font-semibold text-[#F5F6F8] hover:text-[#087BFF] truncate block w-full transition-colors"
+          className="min-h-8 text-left text-xs sm:text-sm font-semibold text-[#F5F6F8] hover:text-[#087BFF] line-clamp-2 w-full transition-colors"
         >
           {game.title}
         </button>
         <div className="text-[11px] text-[#747B87] truncate mt-0.5">
-          {game.provider}
+          {game.sandboxUnavailable ? 'Açılış əlçatan deyil' : 'Sandbox'}
         </div>
       </div>
     </div>

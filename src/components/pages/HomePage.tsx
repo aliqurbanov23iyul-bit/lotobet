@@ -1,12 +1,12 @@
 import React from 'react';
 import {
   ArrowRight,
+  CircleDot, Flame, Layers, Rocket, Sparkles, Trophy, Zap,
   Gamepad2 as GameController,
   Gift,
   Headset,
   Sparkles as Sparkle,
 } from 'lucide-react';
-import { GameCategory } from '../../types';
 import { usePlatform } from '../../context/PlatformContext';
 import { SUPPORT_AGENT_IMAGE } from '../../config/seedData';
 import { GameCarousel } from '../games/GameCarousel';
@@ -16,8 +16,8 @@ export const HomePage: React.FC = () => {
   const {
     banners,
     games,
-    favoriteIds,
-    recentlyPlayedIds,
+    homeSections,
+    catalogStatus,
     navigate,
     setSupportChoiceModalOpen,
     t,
@@ -31,16 +31,9 @@ export const HomePage: React.FC = () => {
   const sideTop = activeBanners.find((b) => b.slot === 'side_top');
   const sideBottom = activeBanners.find((b) => b.slot === 'side_bottom');
 
-  const enabledGames = games.filter((g) => g.enabled);
-  const recentGames = recentlyPlayedIds
-    .map((id) => enabledGames.find((g) => g.id === id))
-    .filter((g): g is NonNullable<typeof g> => Boolean(g));
-  const popularGames = enabledGames.filter((g) => g.isPopular);
-  const newGames = enabledGames.filter((g) => g.isNew);
-  const slotGames = enabledGames.filter((g) => g.category === GameCategory.SLOTS);
-  const classicGames = enabledGames.filter((g) => g.category === GameCategory.CLASSIC);
-  const miniGames = enabledGames.filter((g) => g.category === GameCategory.MINI);
-  const favGames = enabledGames.filter((g) => favoriteIds.includes(g.id));
+  const gameById = new Map(games.map(game => [game.bigBangId, game]));
+  const sectionIcons = { pragmatic: Trophy, popular: Flame, 'pg-soft': Sparkles, crash: Rocket,
+    hacksaw: Zap, 'egt-amusnet': Layers, novomatic: CircleDot, netent: Sparkles, new: Sparkles, all: GameController };
 
   const heroCopy = {
     title: t.banners.heroTitle,
@@ -163,45 +156,18 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
-      {enabledGames.length > 0 ? (
+      {homeSections.length > 0 ? (
         <div className="space-y-8">
-          <GameCarousel
-            title={t.nav.recentlyPlayed}
-            games={recentGames}
-            onViewAll={() => navigate('/recently-played')}
-            emptyMessage={t.home.emptyGamesTitle}
-          />
-          <GameCarousel
-            title={t.nav.popular}
-            games={popularGames}
-            onViewAll={() => navigate('/games/popular')}
-          />
-          <GameCarousel
-            title={t.nav.newGames}
-            games={newGames}
-            onViewAll={() => navigate('/games/new')}
-          />
-          <GameCarousel
-            title={t.nav.slots}
-            games={slotGames}
-            onViewAll={() => navigate('/games/slots')}
-          />
-          <GameCarousel
-            title={t.nav.classic}
-            games={classicGames}
-            onViewAll={() => navigate('/games/classic')}
-          />
-          <GameCarousel
-            title={t.nav.mini}
-            games={miniGames}
-            onViewAll={() => navigate('/games/mini')}
-          />
-          <GameCarousel
-            title={t.nav.favorites}
-            games={favGames}
-            onViewAll={() => navigate('/favorites')}
-          />
+          <p className="text-sm text-[#A0A6B2]">Sandbox kataloqu · Oyunlar virtual rejimdə açılır.</p>
+          {homeSections.map(section => {
+            const items = section.gameIds.map(id => gameById.get(id)).filter((game): game is NonNullable<typeof game> => Boolean(game));
+            return <GameCarousel key={section.id} title={section.title} games={items}
+              Icon={sectionIcons[section.id as keyof typeof sectionIcons] ?? GameController}
+              onViewAll={() => navigate('/games/section/' + section.id)} />;
+          })}
         </div>
+      ) : catalogStatus === 'loading' ? (
+        <p role="status" className="text-sm text-[#A0A6B2]">Oyun kataloqu yüklənir…</p>
       ) : (
         <section className="space-y-4 sm:space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">

@@ -14,7 +14,7 @@ npm run build
 npm run preview
 ```
 
-Lokal inkişaf üçün `npm run dev` istifadə edin. Brauzerdə işləyən hesab və admin prototipləri yalnız inkişaf rejimində görünür.
+Lokal inkişaf üçün `npm run dev` istifadə edin. API marşrutları Vercel Functions vasitəsilə işləyir. Hesab və admin girişini yalnız konfiqurasiya edilmiş Supabase layihəsində sınaqdan keçirin.
 
 ## Vercel
 
@@ -49,3 +49,20 @@ Seamless callbacks üçün ayrılmış Supabase/PostgreSQL bazasında [db/bigban
 Webhook üçün paneldə həmin Sandbox inteqrasiyasına məxsus ayrıca secret yaradın. Vercel-də `BIGBANG_WEBHOOK_SECRET` və BigBang-ın təsdiqlədiyi başlıq adı ilə `BIGBANG_WEBHOOK_SIGNATURE_HEADER` təyin edin. Webhook imzası xam JSON üzərindən yoxlanılır. Hadisələr Sandbox jurnalına yazılır və balansı dəyişmir.
 
 [Rəsmi API müqaviləsi](https://api.bigbangcasino.bet/docs/agent.md)
+
+## LOTObet hesabları və kataloq idarəetməsi
+
+Mövcud LOTObet layihəsinin Vercel Production mühitinə ayrılmış Supabase layihəsi qoşulur. Sxemi əvvəlcə Supabase SQL Editor-da tətbiq et: `db/lotobet-platform.sql`. Sonra project origin, anon/publishable key və service role key üçün müvafiq `LOTOBET_SUPABASE_` prefiksli dəyişənlərini `.env.example` faylındakı adlarla konfiqurasiya et. Service role açarı yalnız serverdə saxlanılır.
+
+Supabase Auth-da e-poçt təsdiqini aktivləşdir, Site URL-ni `https://lotobet.vercel.app` olaraq təyin et və `https://lotobet.vercel.app/login` keçidini icazəli siyahıya əlavə et. Administrator rolunu yalnız təsdiqlənmiş hesabın server metadata-sına təyin et. Nümunədəki UUID yerinə həmin hesabın Auth ID-sini yaz:
+
+```sql
+update auth.users
+set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb)
+  || '{"lotobet_role":"admin"}'::jsonb
+where id = '<AUTH_USER_UUID>';
+```
+
+Admin həmin hesabla `/admin` ünvanından daxil olur. Kataloq dəyişiklikləri SQL bazasında versiyalı saxlanılır. Ana səhifə təsdiqlənmiş dəyişiklikləri növbəti açılışda və açıq qaldığı zaman təxminən hər dəqiqə yeniləyir.
+
+Şans çarxı yalnız əlaqəli hesaba aid, ən azı 17 ₼ olan təsdiqlənmiş mədaxilə bir çevirmə ayırır. Bu buraxılış ödəniş qəbulu açmır. Gələcəkdə həmin qeydlər yalnız ödənişləri təsdiqləyən etibarlı serverdən yazılmalıdır. BigBang Sandbox vahidləri LOTObet mədaxili kimi qəbul edilmir.

@@ -69,6 +69,8 @@ export async function readCatalog(requestProvider = providerRequest) {
           title: row.title,
           provider,
           gameType: row.game_type ?? null,
+          ...(row.is_new === true && { isNew: true }),
+          ...(row.is_popular === true && { isPopular: true }),
           thumbnail: providerUrl(row.thumbnail),
           ...(typeof row.name === 'string' && { name: row.name }),
         });

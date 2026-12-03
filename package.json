@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/utils/platformLogic.test.ts && node --test server/bigbang/integration.test.js"
+    "test": "tsx --test src/utils/platformLogic.test.ts && node --test server/bigbang/integration.test.js server/platform/catalog.test.js"
   },
   "dependencies": {
     "@tailwindcss/vite": "4.3.5",

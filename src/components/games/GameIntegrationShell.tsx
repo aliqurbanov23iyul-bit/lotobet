@@ -70,14 +70,15 @@ export const GameDetailsModal: React.FC = () => {
         <div className="flex items-center gap-2.5 pt-1">
           <button
             type="button"
+            disabled={selectedGame.sandboxUnavailable}
             onClick={() => {
               const slug = selectedGame.slug;
               setSelectedGame(null);
               navigate(`/game/${slug}`);
             }}
-            className="flex-1 h-11 rounded-xl bg-[#087BFF] hover:bg-[#006BE6] text-white text-sm font-semibold transition-colors"
+            className="flex-1 h-11 rounded-xl bg-[#087BFF] hover:bg-[#006BE6] text-white text-sm font-semibold transition-colors disabled:opacity-50"
           >
-            Oyuna keç
+            {selectedGame.sandboxUnavailable ? 'Açılış əlçatan deyil' : 'Sandbox-da aç'}
           </button>
 
           <button
@@ -147,7 +148,7 @@ export const GameContainer: React.FC<{ game: GameRegistryItem; onBack: () => voi
   const language = useRef(user.language);
 
   useEffect(() => {
-    if (!game.bigBangId) return;
+    if (!game.bigBangId || game.sandboxUnavailable) return;
     let active = true;
     if (pending.current?.attempt !== attempt) {
       pending.current = { attempt, promise: launchBigBangGame(game.bigBangId, language.current) };
@@ -158,7 +159,7 @@ export const GameContainer: React.FC<{ game: GameRegistryItem; onBack: () => voi
       if (active) setFailed(true);
     });
     return () => { active = false; };
-  }, [game.bigBangId, attempt]);
+  }, [game.bigBangId, game.sandboxUnavailable, attempt]);
 
   useEffect(() => {
     if (launch?.mode !== 'sandbox-wallet') return;
@@ -232,11 +233,11 @@ export const GameContainer: React.FC<{ game: GameRegistryItem; onBack: () => voi
         />
       ) : (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 bg-[#17181A] p-6 text-center">
-          {failed || !game.bigBangId ? (
+          {failed || !game.bigBangId || game.sandboxUnavailable ? (
             <>
               <AlertTriangle className="h-6 w-6 text-[#F59E0B]" aria-hidden="true" />
               <h2 className="font-semibold text-[#F5F6F8]">Oyun hazırda əlçatan deyil</h2>
-              {game.bigBangId && (
+              {game.bigBangId && !game.sandboxUnavailable && (
                 <button type="button" className="rounded-lg bg-[#087BFF] px-4 py-2 text-sm text-white" onClick={() => {
                   setFailed(false);
                   setAttempt((value) => value + 1);

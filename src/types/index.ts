@@ -70,6 +70,7 @@ export interface GameRegistryItem {
   launchType: GameLaunchType;
   launchUrl: string | null;
   bigBangId?: number;
+  sandboxUnavailable?: boolean;
   enabled: boolean;
   isPopular?: boolean;
   isNew?: boolean;

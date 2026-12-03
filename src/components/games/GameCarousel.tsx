@@ -1,11 +1,12 @@
 import React, { useRef } from 'react';
-import { ChevronLeft, ChevronRight, ArrowRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ArrowRight, Gamepad2, type LucideIcon } from 'lucide-react';
 import { GameRegistryItem } from '../../types';
 import { GameCard } from './GameCard';
 import { GameSkeletonCard } from '../ui/SafeImage';
 
 interface GameCarouselProps {
   title: string;
+  Icon?: LucideIcon;
   games: GameRegistryItem[];
   viewAllLabel?: string;
   onViewAll?: () => void;
@@ -16,6 +17,7 @@ interface GameCarouselProps {
 export const GameCarousel: React.FC<GameCarouselProps> = ({
   title,
   games,
+  Icon = Gamepad2,
   viewAllLabel = 'Hamısına bax',
   onViewAll,
   emptyMessage = 'Bu bölmədə hələ oyun yoxdur.',
@@ -36,8 +38,9 @@ export const GameCarousel: React.FC<GameCarouselProps> = ({
     <section className="space-y-3.5">
       {/* Header */}
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-base sm:text-lg font-bold text-[#F5F6F8] tracking-tight truncate">
-          {title}
+        <h2 className="flex min-w-0 items-center gap-2 text-base sm:text-xl font-bold text-[#F5F6F8] tracking-tight">
+          <Icon aria-hidden="true" className="size-6 sm:size-7 shrink-0 text-[#66AEFF]" />
+          <span className="truncate">{title}</span>
         </h2>
 
         <div className="flex items-center gap-2 shrink-0">
@@ -52,12 +55,12 @@ export const GameCarousel: React.FC<GameCarouselProps> = ({
             </button>
           )}
 
-          <div className="hidden sm:flex items-center gap-1">
+          <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={() => scrollByAmount('left')}
               aria-label={`${title} sola keç`}
-              className="w-8 h-8 rounded-lg bg-[#24262A] hover:bg-[#2C2E32] border border-[#303238] flex items-center justify-center text-[#A0A6B2] hover:text-[#F5F6F8] transition-colors"
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-[#24262A] hover:bg-[#2C2E32] border border-[#303238] flex items-center justify-center text-[#A0A6B2] hover:text-[#F5F6F8] transition-colors"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -65,7 +68,7 @@ export const GameCarousel: React.FC<GameCarouselProps> = ({
               type="button"
               onClick={() => scrollByAmount('right')}
               aria-label={`${title} sağa keç`}
-              className="w-8 h-8 rounded-lg bg-[#24262A] hover:bg-[#2C2E32] border border-[#303238] flex items-center justify-center text-[#A0A6B2] hover:text-[#F5F6F8] transition-colors"
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-[#24262A] hover:bg-[#2C2E32] border border-[#303238] flex items-center justify-center text-[#A0A6B2] hover:text-[#F5F6F8] transition-colors"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -87,12 +90,12 @@ export const GameCarousel: React.FC<GameCarouselProps> = ({
       ) : (
         <div
           ref={scrollRef}
-          className="flex gap-3 overflow-x-auto no-scrollbar scroll-smooth pb-1"
+          className="flex gap-3 overflow-x-auto no-scrollbar scroll-smooth snap-x snap-mandatory pb-1"
         >
           {(onViewAll ? games.slice(0, 28) : games).map((game) => (
             <div
               key={game.id}
-              className="w-[140px] sm:w-[162px] lg:w-[176px] shrink-0"
+              className="w-[128px] sm:w-[calc((100%-3rem)/5)] lg:w-[calc((100%-3.75rem)/6)] xl:w-[calc((100%-4.5rem)/7)] 2xl:w-[calc((100%-5.25rem)/8)] shrink-0 snap-start"
             >
               <GameCard game={game} />
             </div>
