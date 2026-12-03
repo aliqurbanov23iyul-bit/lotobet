@@ -1,0 +1,6 @@
+{
+  "name": "LOTOBET — Rəqəmsal Oyun Platforması",
+  "description": "LOTOBET müasir, modul strukturlu rəqəmsal oyun platforması prototipi və kataloq interfeysi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

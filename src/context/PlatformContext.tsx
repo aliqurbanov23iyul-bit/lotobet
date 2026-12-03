@@ -1,0 +1,636 @@
+import { formatVirtualAmount } from '../utils/platformLogic';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { BrandConfig, DEFAULT_BRAND_CONFIG, VIRTUAL_CURRENCY_CODE } from '../config/brand';
+import { INITIAL_BANNERS } from '../config/banners';
+import { INITIAL_GAME_REGISTRY } from '../config/gameRegistry';
+import {
+  INITIAL_ADMIN_USERS,
+  INITIAL_AUDIT_LOGS,
+  INITIAL_BONUSES,
+  INITIAL_NOTIFICATIONS,
+  INITIAL_PROMOTIONS,
+  INITIAL_SESSIONS,
+  INITIAL_SUPPORT_TICKETS,
+  INITIAL_TRANSACTIONS,
+  INITIAL_USER,
+} from '../config/seedData';
+import { TRANSLATIONS, TranslationStrings } from '../i18n/translations';
+import {
+  AdminUserRecord,
+  AuditLogRecord,
+  BannerItem,
+  BonusItem,
+  BonusStatus,
+  GameRegistryItem,
+  LanguageCode,
+  NotificationItem,
+  PromotionItem,
+  SupportCategory,
+  SupportTicket,
+  SystemScreenState,
+  ToastMessage,
+  TransactionItem,
+  TransactionStatus,
+  TransactionType,
+  UserProfile,
+  UserSessionInfo,
+} from '../types';
+
+export type HistoryModalTab = 'all' | 'balance' | 'bonuses';
+
+const LANG_STORAGE_KEY = 'lotobet_lang';
+
+function getInitialLanguage(): LanguageCode {
+  if (typeof window !== 'undefined') {
+    const stored = window.localStorage.getItem(LANG_STORAGE_KEY);
+    if (stored === 'az' || stored === 'en' || stored === 'tr' || stored === 'ru') {
+      return stored;
+    }
+  }
+  return INITIAL_USER.language;
+}
+
+interface PlatformContextValue {
+  currentPath: string;
+  navigate: (path: string) => void;
+  brandConfig: BrandConfig;
+  updateBrandConfig: (patch: Partial<BrandConfig>) => void;
+  user: UserProfile;
+  isAuthenticated: boolean;
+  systemState: SystemScreenState;
+  setSystemState: (state: SystemScreenState) => void;
+  continueAsGuest: () => void;
+  loginDemo: (usernameOrEmail: string) => void;
+  registerDemo: (username: string, email: string) => void;
+  logout: () => void;
+  updateUser: (patch: Partial<UserProfile>) => void;
+  setLanguage: (lang: LanguageCode) => void;
+  t: TranslationStrings;
+
+  // Catalog
+  games: GameRegistryItem[];
+  toggleGameEnabled: (gameId: string) => void;
+  favoriteIds: string[];
+  toggleFavorite: (gameId: string) => void;
+  recentlyPlayedIds: string[];
+  recordRecentlyPlayed: (gameId: string) => void;
+  selectedGame: GameRegistryItem | null;
+  setSelectedGame: (game: GameRegistryItem | null) => void;
+
+  // Banners & Promos
+  banners: BannerItem[];
+  upsertBanner: (banner: BannerItem) => void;
+  toggleBannerActive: (bannerId: string) => void;
+  promotions: PromotionItem[];
+
+  // Wallet, Bonuses & Transactions
+  transactions: TransactionItem[];
+  addDemoTransaction: (
+    tx: Omit<TransactionItem, 'id' | 'date' | 'time' | 'referenceCode' | 'isDemo'>
+  ) => void;
+  bonuses: BonusItem[];
+  activateBonus: (bonusId: string) => void;
+  adjustDemoBalance: (delta: number, label: string, isBonus?: boolean) => void;
+  addDemoSpins: (count: number, label: string) => void;
+
+  // Notifications & Support
+  notifications: NotificationItem[];
+  markAllNotificationsRead: () => void;
+  markNotificationRead: (id: string) => void;
+  unreadCount: number;
+  tickets: SupportTicket[];
+  sendSupportMessage: (category: SupportCategory, text: string, attachmentName?: string) => void;
+
+  // Sessions & Admin
+  sessions: UserSessionInfo[];
+  terminateSession: (sessionId: string) => void;
+  adminUsers: AdminUserRecord[];
+  updateAdminUserBalance: (publicId: string, newBalance: number) => void;
+  auditLogs: AuditLogRecord[];
+  addAuditLog: (action: string, target: string, severity?: 'info' | 'warning') => void;
+
+  // UI Overlays & Layout
+  sidebarCollapsed: boolean;
+  setSidebarCollapsed: (v: boolean) => void;
+  mobileSidebarOpen: boolean;
+  setMobileSidebarOpen: (v: boolean) => void;
+  profileModalOpen: boolean;
+  setProfileModalOpen: (v: boolean) => void;
+  historyModalOpen: boolean;
+  setHistoryModalOpen: (v: boolean) => void;
+  historyInitialTab: HistoryModalTab;
+  openHistoryModal: (tab?: HistoryModalTab) => void;
+  walletModalOpen: boolean;
+  setWalletModalOpen: (v: boolean) => void;
+  bonusCodeModalOpen: boolean;
+  setBonusCodeModalOpen: (v: boolean) => void;
+  supportDrawerOpen: boolean;
+  setSupportDrawerOpen: (v: boolean) => void;
+  supportChoiceModalOpen: boolean;
+  setSupportChoiceModalOpen: (v: boolean) => void;
+  languageModalOpen: boolean;
+  setLanguageModalOpen: (v: boolean) => void;
+
+  // Toasts & Copy
+  toasts: ToastMessage[];
+  showToast: (text: string, tone?: ToastMessage['tone']) => void;
+  copyPublicId: (idToCopy?: string) => void;
+}
+
+const PlatformContext = createContext<PlatformContextValue | null>(null);
+
+export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [currentPath, setCurrentPath] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      return window.location.pathname || '/';
+    }
+    return '/';
+  });
+
+  const [brandConfig, setBrandConfig] = useState<BrandConfig>(DEFAULT_BRAND_CONFIG);
+  const [user, setUser] = useState<UserProfile>(() => ({
+    ...INITIAL_USER,
+    language: getInitialLanguage(),
+    ...(import.meta.env.DEV ? { role: 'admin' as const } : {
+      publicId: String(crypto.getRandomValues(new Uint32Array(1))[0] % 90_000_000 + 10_000_000),
+      fullName: '',
+      username: 'Qonaq',
+      birthDate: '',
+      phone: '',
+      email: '',
+      emailVerified: false,
+      vipTier: 'bronze' as const,
+    }),
+  }));
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(true);
+  const [systemState, setSystemState] = useState<SystemScreenState>('ready');
+
+  const [games, setGames] = useState<GameRegistryItem[]>(INITIAL_GAME_REGISTRY);
+  const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
+  const [recentlyPlayedIds, setRecentlyPlayedIds] = useState<string[]>([]);
+  const [selectedGame, setSelectedGame] = useState<GameRegistryItem | null>(null);
+
+  const [banners, setBanners] = useState<BannerItem[]>(INITIAL_BANNERS);
+  const [promotions] = useState<PromotionItem[]>(INITIAL_PROMOTIONS);
+  const [transactions, setTransactions] = useState<TransactionItem[]>(import.meta.env.DEV ? INITIAL_TRANSACTIONS : []);
+  const [bonuses, setBonuses] = useState<BonusItem[]>(INITIAL_BONUSES);
+  const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
+  const [tickets, setTickets] = useState<SupportTicket[]>(import.meta.env.DEV ? INITIAL_SUPPORT_TICKETS : []);
+  const [sessions, setSessions] = useState<UserSessionInfo[]>(import.meta.env.DEV ? INITIAL_SESSIONS : []);
+  const [adminUsers, setAdminUsers] = useState<AdminUserRecord[]>(import.meta.env.DEV ? INITIAL_ADMIN_USERS : []);
+  const [auditLogs, setAuditLogs] = useState<AuditLogRecord[]>(import.meta.env.DEV ? INITIAL_AUDIT_LOGS : []);
+
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [profileModalOpen, setProfileModalOpen] = useState(false);
+  const [historyModalOpen, setHistoryModalOpen] = useState(false);
+  const [historyInitialTab, setHistoryInitialTab] = useState<HistoryModalTab>('all');
+  const [walletModalOpen, setWalletModalOpen] = useState(false);
+  const [bonusCodeModalOpen, setBonusCodeModalOpen] = useState(false);
+  const [supportDrawerOpen, setSupportDrawerOpen] = useState(false);
+  const [supportChoiceModalOpen, setSupportChoiceModalOpen] = useState(false);
+  const [languageModalOpen, setLanguageModalOpen] = useState(false);
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  const t = useMemo(() => TRANSLATIONS[user.language] || TRANSLATIONS.az, [user.language]);
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = user.language;
+    }
+  }, [user.language]);
+
+  const showToast = useCallback((text: string, tone: ToastMessage['tone'] = 'info') => {
+    const id = `tst-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    setToasts((prev) => [...prev.slice(-2), { id, text, tone }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((item) => item.id !== id));
+    }, 3000);
+  }, []);
+
+  const setLanguage = useCallback(
+    (lang: LanguageCode) => {
+      setUser((prev) => ({ ...prev, language: lang }));
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem(LANG_STORAGE_KEY, lang);
+      }
+      showToast(TRANSLATIONS[lang].languageModal.selectedToast, 'info');
+    },
+    [showToast]
+  );
+
+  const navigate = useCallback((path: string) => {
+    setCurrentPath(path);
+    setMobileSidebarOpen(false);
+    if (typeof window !== 'undefined' && window.location.pathname !== path) {
+      window.history.pushState({}, '', path);
+      const mainArea = document.getElementById('main-scroll-area');
+      if (mainArea) {
+        mainArea.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, []);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setCurrentPath(window.location.pathname || '/');
+    };
+    const handleOffline = () => setSystemState('offline');
+    const handleOnline = () => setSystemState('ready');
+
+    window.addEventListener('popstate', handlePopState);
+    window.addEventListener('offline', handleOffline);
+    window.addEventListener('online', handleOnline);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('online', handleOnline);
+    };
+  }, []);
+
+  const copyPublicId = useCallback(
+    (idToCopy?: string) => {
+      const value = idToCopy || user.publicId;
+      if (!navigator.clipboard) {
+        showToast('ID kopyalana bilmədi', 'error');
+        return;
+      }
+      navigator.clipboard.writeText(value).then(
+        () => showToast(t.common.idCopied, 'success'),
+        () => showToast('ID kopyalana bilmədi', 'error'),
+      );
+    },
+    [user.publicId, showToast, t.common.idCopied]
+  );
+
+  const addAuditLog = useCallback(
+    (action: string, target: string, severity: 'info' | 'warning' = 'info') => {
+      const now = new Date();
+      const timestamp = `${now.toLocaleDateString('az-AZ')} ${now.toTimeString().slice(0, 5)}`;
+      setAuditLogs((prev) => [
+        {
+          id: `aud-${Date.now()}`,
+          actor: `Admin (ID ${user.publicId})`,
+          action,
+          target,
+          timestamp,
+          severity,
+        },
+        ...prev,
+      ]);
+    },
+    [user.publicId]
+  );
+
+  const addDemoTransaction = useCallback(
+    (tx: Omit<TransactionItem, 'id' | 'date' | 'time' | 'referenceCode' | 'isDemo'>) => {
+      const now = new Date();
+      const dd = String(now.getDate()).padStart(2, '0');
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const yyyy = now.getFullYear();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const min = String(now.getMinutes()).padStart(2, '0');
+
+      const entry: TransactionItem = {
+        ...tx,
+        id: 'tx-' + now.getTime() + '-' + crypto.getRandomValues(new Uint32Array(1))[0],
+        date: `${dd}.${mm}.${yyyy}`,
+        time: `${hh}:${min}`,
+        referenceCode: `DM-${Math.floor(100000 + Math.random() * 900000)}`,
+        isDemo: true,
+      };
+      setTransactions((prev) => [entry, ...prev]);
+    },
+    []
+  );
+
+  const adjustDemoBalance = useCallback(
+    (delta: number, label: string, isBonus = false) => {
+      setUser((prev) => ({
+        ...prev,
+        virtualBalance: isBonus ? prev.virtualBalance : Math.max(0, prev.virtualBalance + delta),
+        bonusBalance: isBonus ? Math.max(0, prev.bonusBalance + delta) : prev.bonusBalance,
+      }));
+      addDemoTransaction({
+        type: isBonus ? TransactionType.BONUS_REWARD : TransactionType.WHEEL_REWARD,
+        title: label,
+        amount: delta,
+        currency: VIRTUAL_CURRENCY_CODE,
+        status: TransactionStatus.SUCCESS,
+        note: 'Virtual balans yeniləndi.',
+      });
+    },
+    [addDemoTransaction]
+  );
+
+  const addDemoSpins = useCallback(
+    (count: number, label: string) => {
+      setUser((prev) => ({ ...prev, demoFreeSpins: prev.demoFreeSpins + count }));
+      addDemoTransaction({
+        type: TransactionType.BONUS_REWARD,
+        title: label,
+        amount: count,
+        currency: 'FS',
+        status: TransactionStatus.SUCCESS,
+        note: 'Pulsuz fırlatmalar əlavə edildi.',
+      });
+    },
+    [addDemoTransaction]
+  );
+
+  const continueAsGuest = useCallback(() => {
+    setIsAuthenticated(true);
+    setSystemState('ready');
+    navigate('/');
+  }, [navigate]);
+
+  const loginDemo = useCallback(
+    (usernameOrEmail: string) => {
+      const cleanName = usernameOrEmail.includes('@')
+        ? usernameOrEmail.split('@')[0]
+        : usernameOrEmail || 'rashad_m';
+      setUser((prev) => ({ ...prev, username: cleanName }));
+      continueAsGuest();
+      showToast('Brauzer seansı başladıldı', 'success');
+    },
+    [continueAsGuest, showToast]
+  );
+
+  const registerDemo = useCallback(
+    (username: string, email: string) => {
+      const random8 = String(Math.floor(10000000 + Math.random() * 89999999));
+      setUser((prev) => ({
+        ...prev,
+        publicId: random8,
+        username,
+        email,
+        emailVerified: false,
+      }));
+      setIsAuthenticated(true);
+      showToast('Qeydiyyat tamamlandı. E-mail təsdiqini tamamlayın.', 'success');
+      navigate('/verify-email');
+    },
+    [navigate, showToast]
+  );
+
+  const logout = useCallback(() => {
+    setProfileModalOpen(false);
+    setWalletModalOpen(false);
+    setHistoryModalOpen(false);
+    setIsAuthenticated(false);
+    showToast('Hesabdan çıxış edildi', 'info');
+    navigate('/login');
+  }, [navigate, showToast]);
+
+  const updateUser = useCallback((patch: Partial<UserProfile>) => {
+    setUser((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const updateBrandConfig = useCallback((patch: Partial<BrandConfig>) => {
+    setBrandConfig((prev) => ({
+      ...prev,
+      ...patch,
+      featureFlags: patch.featureFlags
+        ? { ...prev.featureFlags, ...patch.featureFlags }
+        : prev.featureFlags,
+      socialLinks: patch.socialLinks
+        ? { ...prev.socialLinks, ...patch.socialLinks }
+        : prev.socialLinks,
+      supportContact: patch.supportContact
+        ? { ...prev.supportContact, ...patch.supportContact }
+        : prev.supportContact,
+    }));
+  }, []);
+
+  const toggleGameEnabled = useCallback(
+    (gameId: string) => {
+      setGames((prev) =>
+        prev.map((g) => (g.id === gameId ? { ...g, enabled: !g.enabled } : g))
+      );
+      addAuditLog('Oyun kataloq statusu dəyişdirildi', gameId);
+      showToast('Oyun statusu yeniləndi', 'info');
+    },
+    [addAuditLog, showToast]
+  );
+
+  const toggleFavorite = useCallback(
+    (gameId: string) => {
+      setFavoriteIds((prev) => {
+        const exists = prev.includes(gameId);
+        showToast(
+          exists ? 'Seçilmişlərdən çıxarıldı' : 'Seçilmişlərə əlavə edildi',
+          'info'
+        );
+        return exists ? prev.filter((id) => id !== gameId) : [gameId, ...prev];
+      });
+    },
+    [showToast]
+  );
+
+  const recordRecentlyPlayed = useCallback((gameId: string) => {
+    setRecentlyPlayedIds((prev) => [gameId, ...prev.filter((id) => id !== gameId)].slice(0, 10));
+  }, []);
+
+  const upsertBanner = useCallback(
+    (banner: BannerItem) => {
+      setBanners((prev) => {
+        const exists = prev.some((b) => b.id === banner.id);
+        return exists ? prev.map((b) => (b.id === banner.id ? banner : b)) : [...prev, banner];
+      });
+      addAuditLog('Banner yeniləndi', banner.title);
+      showToast('Banner yadda saxlanıldı', 'success');
+    },
+    [addAuditLog, showToast]
+  );
+
+  const toggleBannerActive = useCallback(
+    (bannerId: string) => {
+      setBanners((prev) =>
+        prev.map((b) => (b.id === bannerId ? { ...b, active: !b.active } : b))
+      );
+      addAuditLog('Banner aktivliyi dəyişdirildi', bannerId);
+    },
+    [addAuditLog]
+  );
+
+  const activateBonus = useCallback(
+    (bonusId: string) => {
+      const target = bonuses.find((b) => b.id === bonusId);
+      if (!target || target.status !== BonusStatus.AVAILABLE) return;
+
+      setBonuses((prev) =>
+        prev.map((b) => (b.id === bonusId ? { ...b, status: BonusStatus.ACTIVE } : b))
+      );
+
+      if (target.amountValue) {
+        adjustDemoBalance(target.amountValue, `${target.title}`, true);
+      }
+      showToast('Virtual bonus aktivləşdirildi', 'success');
+    },
+    [adjustDemoBalance, bonuses, showToast]
+  );
+
+  const markAllNotificationsRead = useCallback(() => {
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    showToast('Bütün bildirişlər oxunmuş kimi işarələndi', 'info');
+  }, [showToast]);
+
+  const markNotificationRead = useCallback((id: string) => {
+    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
+  }, []);
+
+  const unreadCount = notifications.filter((n) => !n.read).length;
+
+  const sendSupportMessage = useCallback(
+    (category: SupportCategory, text: string, attachmentName?: string) => {
+      const now = new Date();
+      const timeStr = now.toTimeString().slice(0, 5);
+      const newMsg = {
+        id: `msg-${Date.now()}`,
+        sender: 'user' as const,
+        text,
+        timestamp: timeStr,
+        attachmentName,
+      };
+      setTickets((prev) => {
+        if (prev.length === 0) {
+          return [
+            {
+              id: `SUP-${Math.floor(1000 + Math.random() * 9000)}`,
+              userId8: user.publicId,
+              category,
+              status: 'Açıq',
+              createdAt: `${now.toLocaleDateString('az-AZ')} ${timeStr}`,
+              messages: [newMsg],
+            },
+          ];
+        }
+        const [first, ...rest] = prev;
+        return [
+          {
+            ...first,
+            category,
+            status: 'Baxılır',
+            messages: [...first.messages, newMsg],
+          },
+          ...rest,
+        ];
+      });
+      showToast('Müraciətiniz dəstək bölməsinə göndərildi', 'success');
+    },
+    [showToast, user.publicId]
+  );
+
+  const terminateSession = useCallback(
+    (sessionId: string) => {
+      setSessions((prev) => prev.filter((s) => s.id !== sessionId));
+      showToast('Sessiya sonlandırıldı', 'info');
+    },
+    [showToast]
+  );
+
+  const updateAdminUserBalance = useCallback(
+    (publicId: string, newBalance: number) => {
+      setAdminUsers((prev) =>
+        prev.map((u) => (u.publicId === publicId ? { ...u, virtualBalance: newBalance } : u))
+      );
+      if (publicId === user.publicId) {
+        setUser((prev) => ({ ...prev, virtualBalance: newBalance }));
+      }
+      addAuditLog('Virtual balans yeniləndi', `ID ${publicId} -> ${formatVirtualAmount(newBalance)}`);
+      showToast('Virtual balans yeniləndi', 'success');
+    },
+    [addAuditLog, showToast, user.publicId]
+  );
+
+  const openHistoryModal = useCallback((tab: HistoryModalTab = 'all') => {
+    setHistoryInitialTab(tab);
+    setHistoryModalOpen(true);
+  }, []);
+
+  return (
+    <PlatformContext.Provider
+      value={{
+        currentPath,
+        navigate,
+        brandConfig,
+        updateBrandConfig,
+        user,
+        isAuthenticated,
+        systemState,
+        setSystemState,
+        continueAsGuest,
+      loginDemo,
+        registerDemo,
+        logout,
+        updateUser,
+        setLanguage,
+        t,
+        games,
+        toggleGameEnabled,
+        favoriteIds,
+        toggleFavorite,
+        recentlyPlayedIds,
+        recordRecentlyPlayed,
+        selectedGame,
+        setSelectedGame,
+        banners,
+        upsertBanner,
+        toggleBannerActive,
+        promotions,
+        transactions,
+        addDemoTransaction,
+        bonuses,
+        activateBonus,
+        adjustDemoBalance,
+        addDemoSpins,
+        notifications,
+        markAllNotificationsRead,
+        markNotificationRead,
+        unreadCount,
+        tickets,
+        sendSupportMessage,
+        sessions,
+        terminateSession,
+        adminUsers,
+        updateAdminUserBalance,
+        auditLogs,
+        addAuditLog,
+        sidebarCollapsed,
+        setSidebarCollapsed,
+        mobileSidebarOpen,
+        setMobileSidebarOpen,
+        profileModalOpen,
+        setProfileModalOpen,
+        historyModalOpen,
+        setHistoryModalOpen,
+        historyInitialTab,
+        openHistoryModal,
+        walletModalOpen,
+        setWalletModalOpen,
+        bonusCodeModalOpen,
+        setBonusCodeModalOpen,
+        supportDrawerOpen,
+        setSupportDrawerOpen,
+        supportChoiceModalOpen,
+        setSupportChoiceModalOpen,
+        languageModalOpen,
+        setLanguageModalOpen,
+        toasts,
+        showToast,
+        copyPublicId,
+      }}
+    >
+      {children}
+    </PlatformContext.Provider>
+  );
+};
+
+export function usePlatform(): PlatformContextValue {
+  const ctx = useContext(PlatformContext);
+  if (!ctx) {
+    throw new Error('usePlatform must be used within PlatformProvider');
+  }
+  return ctx;
+}

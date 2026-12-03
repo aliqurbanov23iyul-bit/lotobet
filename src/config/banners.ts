@@ -1,0 +1,40 @@
+import { BannerItem } from '../types';
+
+export const INITIAL_BANNERS: BannerItem[] = [
+  {
+    id: 'bn-hero-1',
+    slot: 'hero',
+    title: 'Müasir Oyun Kataloquna Xoş Gəlmisiniz',
+    description: 'Oyun kataloquna, bonuslara və kampaniyalara bir yerdən baxın.',
+    desktopImage: '/src/assets/images/hero_casino_lounge_1796321692047.jpg',
+    mobileImage: '/src/assets/images/hero_casino_lounge_1796321692047.jpg',
+    buttonText: 'Kataloqa bax',
+    targetRoute: '/games',
+    order: 1,
+    active: true,
+  },
+  {
+    id: 'bn-side-top',
+    slot: 'side_top',
+    title: 'Şans çarxı',
+    description: 'Çarxı çevirin və virtual mükafatlar qazanın.',
+    desktopImage: '/src/assets/images/banner_free_money_1796321691481.jpg',
+    mobileImage: '/src/assets/images/banner_free_money_1796321691481.jpg',
+    buttonText: 'Çarxa keç',
+    targetRoute: '/free-money',
+    order: 2,
+    active: true,
+  },
+  {
+    id: 'bn-side-bottom',
+    slot: 'side_bottom',
+    title: 'Bonuslar Bölməsi',
+    description: 'Mövcud virtual bonusları və promo kodları nəzərdən keçirin.',
+    desktopImage: '/src/assets/images/banner_bonuses_1796321692368.jpg',
+    mobileImage: '/src/assets/images/banner_bonuses_1796321692368.jpg',
+    buttonText: 'Bonuslara bax',
+    targetRoute: '/bonuses',
+    order: 3,
+    active: true,
+  },
+];

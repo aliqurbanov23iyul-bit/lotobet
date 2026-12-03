@@ -1,0 +1,183 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { GameCategory } from '../../types';
+import { usePlatform } from '../../context/PlatformContext';
+import { filterAndSortGames } from '../../utils/platformLogic';
+import { GameGrid } from '../games/GameGrid';
+import { GameSearch, ProviderFilter } from '../games/GameFilters';
+import { CustomSelect } from '../ui/CustomControls';
+
+interface GamesCatalogPageProps {
+  initialCategory?: GameCategory | 'popular' | 'recently-played';
+}
+
+export const GamesCatalogPage: React.FC<GamesCatalogPageProps> = ({
+  initialCategory = GameCategory.ALL,
+}) => {
+  const { games, favoriteIds, recentlyPlayedIds, t } = usePlatform();
+
+  const [query, setQuery] = useState('');
+  const [category, setCategory] = useState<GameCategory>(
+    initialCategory === 'popular' || initialCategory === 'recently-played'
+      ? GameCategory.ALL
+      : initialCategory
+  );
+  const [onlyPopular, setOnlyPopular] = useState(initialCategory === 'popular');
+  const [onlyRecent, setOnlyRecent] = useState(initialCategory === 'recently-played');
+  const [provider, setProvider] = useState('all');
+  const [sortBy, setSortBy] = useState<'popular' | 'newest' | 'az'>('popular');
+  const [isSearching, setIsSearching] = useState(false);
+
+  useEffect(() => {
+    setOnlyPopular(initialCategory === 'popular');
+    setOnlyRecent(initialCategory === 'recently-played');
+    setCategory(
+      initialCategory === 'popular' || initialCategory === 'recently-played'
+        ? GameCategory.ALL
+        : initialCategory
+    );
+  }, [initialCategory]);
+
+  useEffect(() => {
+    if (!query) {
+      setIsSearching(false);
+      return;
+    }
+    setIsSearching(true);
+    const timer = setTimeout(() => setIsSearching(false), 200);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  const providers = useMemo(
+    () => Array.from(new Set(games.map((g) => g.provider))),
+    [games]
+  );
+
+  const filteredGames = useMemo(() => {
+    let base = games;
+    if (onlyRecent) {
+      base = recentlyPlayedIds
+        .map((id) => games.find((g) => g.id === id))
+        .filter((g): g is NonNullable<typeof g> => Boolean(g));
+    } else if (onlyPopular) {
+      base = games.filter((g) => g.isPopular);
+    }
+
+    return filterAndSortGames(base, {
+      query,
+      category,
+      provider,
+      sortBy,
+      favoriteIds,
+    });
+  }, [games, onlyRecent, onlyPopular, recentlyPlayedIds, query, category, provider, sortBy, favoriteIds]);
+
+  const categories: Array<{ id: GameCategory; label: string }> = [
+    { id: GameCategory.ALL, label: t.gamesPage.catAll },
+    { id: GameCategory.SLOTS, label: t.gamesPage.catSlots },
+    { id: GameCategory.CLASSIC, label: t.gamesPage.catClassic },
+    { id: GameCategory.MINI, label: t.gamesPage.catMini },
+    { id: GameCategory.NEW, label: t.gamesPage.catNew },
+    { id: GameCategory.FAVORITES, label: t.gamesPage.catFavs },
+  ];
+
+  const sortOptions = [
+    { value: 'popular', label: t.gamesPage.sortPopular },
+    { value: 'newest', label: t.gamesPage.sortNewest },
+    { value: 'az', label: t.gamesPage.sortAZ },
+  ];
+
+  const pageHeading = onlyRecent
+    ? t.gamesPage.recentTitle
+    : onlyPopular
+    ? t.gamesPage.popularTitle
+    : category === GameCategory.FAVORITES
+    ? t.gamesPage.favoritesTitle
+    : t.gamesPage.allTitle;
+
+  const hasActiveFilters = Boolean(query) || provider !== 'all' || category !== GameCategory.ALL || onlyPopular || onlyRecent;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+        <div>
+          <h1 className="text-[28px] sm:text-[32px] font-bold text-[#F5F6F8] tracking-tight leading-tight">
+            {pageHeading}
+          </h1>
+          <p className="text-[14px] sm:text-[15px] text-[#B4BAC6] mt-1.5">
+            {t.gamesPage.subtitlePrefix}{' '}
+            <span className="tabular-nums font-semibold text-[#F5F6F8]">{filteredGames.length}</span>
+          </p>
+        </div>
+      </div>
+
+      {/* Filters Toolbar (All custom UI controls, zero native <select>) */}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <GameSearch
+            value={query}
+            onChange={setQuery}
+            placeholder={t.gamesPage.searchPlaceholder}
+          />
+          {providers.length > 0 && (
+            <ProviderFilter
+              providers={providers}
+              value={provider}
+              onChange={setProvider}
+              allLabel={t.gamesPage.allModules}
+            />
+          )}
+          <CustomSelect
+            options={sortOptions}
+            value={sortBy}
+            onChange={(val) => setSortBy(val as 'popular' | 'newest' | 'az')}
+            ariaLabel={t.gamesPage.sortPopular}
+            className="min-w-[185px]"
+          />
+        </div>
+
+        {/* Category Filter Tabs */}
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+          {categories.map((cat) => {
+            const active = !onlyRecent && !onlyPopular && category === cat.id;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => {
+                  setOnlyRecent(false);
+                  setOnlyPopular(false);
+                  setCategory(cat.id);
+                }}
+                className={`h-10 px-4 rounded-xl text-[14px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                  active
+                    ? 'bg-[#087BFF] text-white'
+                    : 'bg-[#24262A] text-[#B4BAC6] hover:text-[#F5F6F8] hover:bg-[#2C2E32]'
+                }`}
+              >
+                {cat.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <GameGrid
+        games={filteredGames}
+        loading={isSearching}
+        emptyTitle={t.gamesPage.emptyTitle}
+        emptyDescription={t.gamesPage.emptyDesc}
+        onResetFilters={
+          hasActiveFilters
+            ? () => {
+                setQuery('');
+                setProvider('all');
+                setOnlyRecent(false);
+                setOnlyPopular(false);
+                setCategory(GameCategory.ALL);
+              }
+            : undefined
+        }
+      />
+    </div>
+  );
+};
