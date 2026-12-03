@@ -69,6 +69,7 @@ export interface GameRegistryItem {
   desktopSupported: boolean;
   launchType: GameLaunchType;
   launchUrl: string | null;
+  bigBangId?: number;
   enabled: boolean;
   isPopular?: boolean;
   isNew?: boolean;

@@ -30,7 +30,7 @@ export const GameSearch: React.FC<GameSearchProps> = ({
       <button
         type="button"
         onClick={() => onChange('')}
-        aria-label="Clear search"
+        aria-label="Axtarışı təmizlə"
         className="absolute right-2.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-md flex items-center justify-center text-[#B4BAC6] hover:text-white"
       >
         <X strokeWidth={2.5} className="w-4 h-4" />

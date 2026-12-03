@@ -13,7 +13,7 @@ interface GamesCatalogPageProps {
 export const GamesCatalogPage: React.FC<GamesCatalogPageProps> = ({
   initialCategory = GameCategory.ALL,
 }) => {
-  const { games, favoriteIds, recentlyPlayedIds, t } = usePlatform();
+  const { games, catalogStatus, favoriteIds, recentlyPlayedIds, t } = usePlatform();
 
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<GameCategory>(
@@ -163,9 +163,9 @@ export const GamesCatalogPage: React.FC<GamesCatalogPageProps> = ({
 
       <GameGrid
         games={filteredGames}
-        loading={isSearching}
+        loading={isSearching || catalogStatus === 'loading'}
         emptyTitle={t.gamesPage.emptyTitle}
-        emptyDescription={t.gamesPage.emptyDesc}
+        emptyDescription={catalogStatus === 'unavailable' ? 'Oyun kataloqu hazırda əlçatan deyil. Daha sonra yenidən yoxlayın.' : t.gamesPage.emptyDesc}
         onResetFilters={
           hasActiveFilters
             ? () => {

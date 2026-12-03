@@ -49,7 +49,7 @@ import { AdminPanelPage } from './components/admin/AdminPanelPage';
 const ACCOUNT_ROUTES = ['/login', '/register', '/forgot-password', '/reset-password', '/verify-email'];
 
 const AppRouterContent: React.FC = () => {
-  const { currentPath, navigate, games, setProfileModalOpen, continueAsGuest, t } = usePlatform();
+  const { currentPath, navigate, games, catalogStatus, setProfileModalOpen, continueAsGuest, t } = usePlatform();
 
   useEffect(() => {
     if (currentPath === '/profile') {
@@ -111,6 +111,9 @@ const AppRouterContent: React.FC = () => {
     if (currentPath.startsWith('/game/')) {
       const slug = currentPath.replace('/game/', '');
       const found = games.find((g) => g.enabled && g.slug === slug);
+      if (!found && catalogStatus === 'loading') {
+        return <p role="status" className="p-6 text-[#B4BAC6]">Oyun yüklənir…</p>;
+      }
       if (!found) {
         return (
           <div className="rounded-2xl bg-[#1C1D20] border border-[#303238] p-10 text-center space-y-3">
@@ -125,7 +128,7 @@ const AppRouterContent: React.FC = () => {
           </div>
         );
       }
-      return <GameContainer game={found} onBack={() => navigate('/games')} />;
+      return <GameContainer key={found.id} game={found} onBack={() => navigate('/games')} />;
     }
     if (currentPath === '/bonuses') return <BonusesPage />;
     if (currentPath === '/promotions') return <PromotionsPage />;

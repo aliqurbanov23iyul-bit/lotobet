@@ -3,6 +3,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { BrandConfig, DEFAULT_BRAND_CONFIG, VIRTUAL_CURRENCY_CODE } from '../config/brand';
 import { INITIAL_BANNERS } from '../config/banners';
 import { INITIAL_GAME_REGISTRY } from '../config/gameRegistry';
+import { fetchBigBangCatalog } from '../services/bigbang';
 import {
   INITIAL_ADMIN_USERS,
   INITIAL_AUDIT_LOGS,
@@ -69,6 +70,7 @@ interface PlatformContextValue {
 
   // Catalog
   games: GameRegistryItem[];
+  catalogStatus: 'loading' | 'ready' | 'unavailable';
   toggleGameEnabled: (gameId: string) => void;
   favoriteIds: string[];
   toggleFavorite: (gameId: string) => void;
@@ -166,6 +168,19 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [systemState, setSystemState] = useState<SystemScreenState>('ready');
 
   const [games, setGames] = useState<GameRegistryItem[]>(INITIAL_GAME_REGISTRY);
+  const [catalogStatus, setCatalogStatus] = useState<'loading' | 'ready' | 'unavailable'>('loading');
+
+  useEffect(() => {
+    const request = new AbortController();
+    fetchBigBangCatalog(request.signal).then((catalog) => {
+      if (request.signal.aborted) return;
+      setGames([...INITIAL_GAME_REGISTRY, ...catalog]);
+      setCatalogStatus('ready');
+    }).catch(() => {
+      if (!request.signal.aborted) setCatalogStatus('unavailable');
+    });
+    return () => request.abort();
+  }, []);
   const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
   const [recentlyPlayedIds, setRecentlyPlayedIds] = useState<string[]>([]);
   const [selectedGame, setSelectedGame] = useState<GameRegistryItem | null>(null);
@@ -568,6 +583,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setLanguage,
         t,
         games,
+        catalogStatus,
         toggleGameEnabled,
         favoriteIds,
         toggleFavorite,

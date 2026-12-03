@@ -26,7 +26,7 @@ Lokal inkişaf üçün `npm run dev` istifadə edin. Brauzerdə işləyən hesab
 | Install Command | `npm ci` |
 | Build Command | `npm run lint && npm run build` |
 | Output Directory | `dist` |
-| Environment variables | Bu buraxılış üçün tələb olunmur |
+| Environment variables | Kataloq və açılış üçün `BIGBANG_API_KEY` |
 
 `vercel.json` səhifə ünvanlarını tətbiqə yönləndirir. Statik fayllar birbaşa təqdim olunur və mövcud olmayan API ünvanları 404 qaytarır.
 
@@ -34,7 +34,18 @@ Lokal inkişaf üçün `npm run dev` istifadə edin. Brauzerdə işləyən hesab
 
 Saytdakı virtual məbləğlər AZN formatında göstərilir. Fırlatmalar ayrıca sayılır. Balans və tarixçə brauzer seansında saxlanılır. Depozit və çıxarış bölmələri məlumat göstərir və ödəniş başlatmır.
 
-Arxivdə provayder adapteri, oyun ID-ləri, sessiya endpoint-i, Wallet Callback müqaviləsi və server hesabları yoxdur. Buna görə provayder oyunları əlçatan deyil. Provayderin AZN dəstəyi, sessiya yaradılması, callback imzası və balans sinxronizasiyası provayderin rəsmi sənədləri və Sandbox giriş məlumatları ilə yoxlanmalıdır.
+## BigBang Sandbox
 
-İnteqrasiya əlavə olunanda açarlar server mühitində saxlanmalıdır. Sandbox və Live endpoint-ləri, etimadnamələri və balans qeydləri ayrıca konfiqurasiya edilməlidir. Provayderin qəbul etdiyi valyuta təsdiq edilmədən virtual AZN balansı ilə oyun cüzdanı arasında məbləğ ötürülməməlidir.
+Kataloq `/api/games/catalog` vasitəsilə açara görünən Core oyunlarından yığılır. Oyun açılışı `/api/games/launch` ünvanından serverdə yaradılır. Server yalnız Sandbox açarını qəbul edir. `BIGBANG_WALLET_MODE` standart olaraq `demo` olur və oyun provayderin virtual balansı ilə açılır. LOTOBET-in AZN balansı ayrı qalır.
 
+Seamless callbacks üçün ayrılmış Supabase/PostgreSQL bazasında [db/bigbang-sandbox.sql](db/bigbang-sandbox.sql) sxemini tətbiq edin. Vercel-də `BIGBANG_DATABASE_URL` (Supabase layihə origin-i), `BIGBANG_DATABASE_KEY` (server service role açarı) və `BIGBANG_WALLET_MODE=seamless` təyin edin. Bu rejim Sandbox oyun balansını və son hərəkətləri ayrıca göstərir. Məbləğlər tam qəpik vahidlərində saxlanılır. Balans və əməliyyat jurnalı bir verilənlər bazası tranzaksiyasında dəyişir.
+
+| BigBang Sandbox paneli | LOTObet ünvanı |
+| --- | --- |
+| `user_data` (GET) | `https://lotobet.vercel.app/api/wallet/user` |
+| `balance_change` (POST) | `https://lotobet.vercel.app/api/wallet/balance` |
+| Webhook (POST) | `https://lotobet.vercel.app/api/webhook` |
+
+Webhook üçün paneldə həmin Sandbox inteqrasiyasına məxsus ayrıca secret yaradın. Vercel-də `BIGBANG_WEBHOOK_SECRET` və BigBang-ın təsdiqlədiyi başlıq adı ilə `BIGBANG_WEBHOOK_SIGNATURE_HEADER` təyin edin. Webhook imzası xam JSON üzərindən yoxlanılır. Hadisələr Sandbox jurnalına yazılır və balansı dəyişmir.
+
+[Rəsmi API müqaviləsi](https://api.bigbangcasino.bet/docs/agent.md)

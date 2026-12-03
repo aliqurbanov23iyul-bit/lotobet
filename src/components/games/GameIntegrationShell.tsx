@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -12,6 +12,7 @@ import { GameCategory, GameRegistryItem } from '../../types';
 import { usePlatform } from '../../context/PlatformContext';
 import { ModalShell } from '../ui/ModalShell';
 import { GameCoverArt } from './GameCoverArt';
+import { launchBigBangGame, type SandboxHistory } from '../../services/bigbang';
 
 export const GameDetailsModal: React.FC = () => {
   const { selectedGame, setSelectedGame, favoriteIds, toggleFavorite, navigate } =
@@ -49,7 +50,7 @@ export const GameDetailsModal: React.FC = () => {
 
             <p className="text-sm text-[#A0A6B2] leading-relaxed">{selectedGame.description}</p>
 
-            <div className="grid grid-cols-2 gap-2 pt-1 text-xs">
+            {!selectedGame.bigBangId && <div className="grid grid-cols-2 gap-2 pt-1 text-xs">
               <div className="rounded-xl bg-[#24262A] border border-[#303238] p-2.5 flex items-center gap-2">
                 <Monitor className="w-4 h-4 text-[#087BFF]" />
                 <span className="text-[#F5F6F8]">
@@ -62,7 +63,7 @@ export const GameDetailsModal: React.FC = () => {
                   Mobil: {selectedGame.mobileSupported ? 'Dəstəklənir' : 'Yox'}
                 </span>
               </div>
-            </div>
+            </div>}
           </div>
         </div>
 
@@ -131,12 +132,61 @@ export const GameFullscreenLayout: React.FC<{
       </button>
     </div>
 
-    <div className="flex-1 min-h-[420px] flex flex-col">{children}</div>
+    <div className="flex-1 min-h-0 flex flex-col">{children}</div>
   </div>
 );
 
 export const GameContainer: React.FC<{ game: GameRegistryItem; onBack: () => void }> = ({ game, onBack }) => {
+  const { user, recordRecentlyPlayed } = usePlatform();
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const [launch, setLaunch] = useState<Awaited<ReturnType<typeof launchBigBangGame>>>();
+  const [history, setHistory] = useState<SandboxHistory>();
+  const pending = useRef<{ attempt: number; promise: ReturnType<typeof launchBigBangGame> } | null>(null);
+  const language = useRef(user.language);
+
+  useEffect(() => {
+    if (!game.bigBangId) return;
+    let active = true;
+    if (pending.current?.attempt !== attempt) {
+      pending.current = { attempt, promise: launchBigBangGame(game.bigBangId, language.current) };
+    }
+    pending.current.promise.then((result) => {
+      if (active) setLaunch(result);
+    }).catch(() => {
+      if (active) setFailed(true);
+    });
+    return () => { active = false; };
+  }, [game.bigBangId, attempt]);
+
+  useEffect(() => {
+    if (launch?.mode !== 'sandbox-wallet') return;
+    const control = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    const refresh = async () => {
+      try {
+        const response = await fetch('/api/wallet/session', { signal: control.signal });
+        if (response.ok) {
+          const data: SandboxHistory = await response.json();
+          if (!control.signal.aborted) setHistory(data);
+        }
+      } catch {
+        // A temporary history failure must not interrupt the game.
+      } finally {
+        if (!control.signal.aborted) timer = setTimeout(refresh, 5000);
+      }
+    };
+    void refresh();
+    return () => {
+      clearTimeout(timer);
+      control.abort();
+    };
+  }, [launch?.mode]);
+
+  const gameUrl = launch?.url ?? game.launchUrl;
+  const currency = history?.currency ?? launch?.currency;
+  const historyLabels = { bet: 'Mərc', win: 'Uduş', refund: 'Geri qaytarma', round: 'Raund nəticəsi' };
 
   return (
     <GameFullscreenLayout
@@ -145,10 +195,61 @@ export const GameContainer: React.FC<{ game: GameRegistryItem; onBack: () => voi
       onToggleFullscreen={() => setIsFullscreen((value) => !value)}
       onBack={onBack}
     >
-      <div className="flex flex-1 flex-col items-center justify-center gap-3 bg-[#17181A] p-6 text-center">
-        <AlertTriangle className="h-6 w-6 text-[#F59E0B]" aria-hidden="true" />
-        <h2 className="font-semibold text-[#F5F6F8]">Oyun hazırda əlçatan deyil</h2>
-      </div>
+      {launch && (
+        <div className="px-4 py-2 text-xs text-[#B4BAC6] border-b border-[#303238]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>Virtual oyun rejimi · BigBang balansı ayrıca hesablanır</span>
+            {currency && <span>{history ? history.balance + ' ' : ''}{currency}</span>}
+          </div>
+          {history && (
+            <details className="mt-1">
+              <summary className="cursor-pointer">Oyun əməliyyatları</summary>
+              {history.movements.length === 0 ? (
+                <p className="py-2">Hələ əməliyyat yoxdur.</p>
+              ) : (
+                <ul className="max-h-36 overflow-auto py-2 space-y-1">
+                  {history.movements.map((movement) => (
+                    <li key={movement.transaction_id} className="flex justify-between gap-2">
+                      <span>{historyLabels[movement.type]} · {movement.game}</span>
+                      <span className="shrink-0">{(movement.amount_cents / 100).toFixed(2)} {history.currency}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </details>
+          )}
+        </div>
+      )}
+      {gameUrl ? (
+        <iframe
+          src={gameUrl}
+          title={game.title}
+          className={isFullscreen ? 'w-full flex-1 min-h-0 border-0' : 'w-full min-h-[420px] h-[70dvh] border-0'}
+          allow="autoplay; fullscreen"
+          allowFullScreen
+          referrerPolicy="strict-origin-when-cross-origin"
+          onLoad={() => recordRecentlyPlayed(game.id)}
+        />
+      ) : (
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 bg-[#17181A] p-6 text-center">
+          {failed || !game.bigBangId ? (
+            <>
+              <AlertTriangle className="h-6 w-6 text-[#F59E0B]" aria-hidden="true" />
+              <h2 className="font-semibold text-[#F5F6F8]">Oyun hazırda əlçatan deyil</h2>
+              {game.bigBangId && (
+                <button type="button" className="rounded-lg bg-[#087BFF] px-4 py-2 text-sm text-white" onClick={() => {
+                  setFailed(false);
+                  setAttempt((value) => value + 1);
+                }}>
+                  Yenidən cəhd et
+                </button>
+              )}
+            </>
+          ) : (
+            <p role="status" className="text-[#F5F6F8]">Oyun yüklənir…</p>
+          )}
+        </div>
+      )}
     </GameFullscreenLayout>
   );
 };
