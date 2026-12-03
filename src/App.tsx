@@ -26,7 +26,7 @@ import { BonusesPage } from './components/pages/BonusesPage';
 import { FreeMoneyPage } from './components/pages/FreeMoneyPage';
 import { PromotionsPage } from './components/pages/PromotionsPage';
 import { VipClubPage } from './components/pages/VipClubPage';
-import { LoginPage, RegisterPage } from './components/auth/AuthPages';
+import { AuthDialog, AuthOverlay } from './components/auth/AuthPages';
 import {
   FloatingSupportWidget,
   SupportChoiceModal,
@@ -42,17 +42,19 @@ import {
 import { CatalogAdminPage } from './components/admin/CatalogAdminPage';
 
 const AppRouterContent: React.FC = () => {
-  const { currentPath, navigate, games, catalogStatus, setProfileModalOpen, isAuthenticated, authReady, user, t } = usePlatform();
+  const { currentPath, navigate, games, catalogStatus, setProfileModalOpen, isAuthenticated, authReady, setAuthMode, user, t } = usePlatform();
 
   useEffect(() => {
     if (currentPath === '/profile' && isAuthenticated) {
       setProfileModalOpen(true);
+    } else if (currentPath === '/profile' && authReady) {
+      setAuthMode('login');
     }
-  }, [currentPath, setProfileModalOpen, isAuthenticated]);
+  }, [currentPath, setProfileModalOpen, isAuthenticated, authReady, setAuthMode]);
 
   if (currentPath === '/admin') {
     if (!authReady) return <p role="status" className="p-8">Sessiya yoxlanılır…</p>;
-    if (!isAuthenticated) return <LoginPage admin />;
+    if (!isAuthenticated) return <AuthDialog mode="login" admin onClose={() => navigate('/')} />;
     if (user.role !== 'admin') return (
       <main className="p-8 space-y-4 text-[#F5F6F8]">
         <h1 className="text-xl font-bold">Admin icazəsi tələb olunur</h1>
@@ -61,10 +63,6 @@ const AppRouterContent: React.FC = () => {
     );
     return <CatalogAdminPage />;
   }
-
-  if (currentPath === '/register') return <RegisterPage key="register" />;
-  if (['/login', '/verify-email', '/forgot-password', '/reset-password'].includes(currentPath) ||
-    (currentPath === '/profile' && authReady && !isAuthenticated)) return <LoginPage key="login" />;
 
   const renderMainContent = () => {
     if (currentPath === '/' || currentPath === '/profile') {
@@ -181,6 +179,7 @@ export default function App() {
       <LanguageModal />
       <SupportChoiceModal />
       <AccountOverlays />
+      <AuthOverlay />
       <GameDetailsModal />
       <SystemStateOverlay />
       <ToastContainer />

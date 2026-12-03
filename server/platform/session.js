@@ -1,14 +1,21 @@
+import { createHash, randomBytes } from 'node:crypto';
 import { HttpError, readJson, requireSameOrigin, response } from '../bigbang/http.js';
 import { platformDatabase } from './database.js';
 
 const accessCookie = '__Host-lotobet-access';
+const recoveryCookie = '__Host-lotobet-recovery';
 const attrs = '; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=';
 const validEmail = (value) => typeof value === 'string' && value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
-const validPassword = (value, minimum = 1) => typeof value === 'string' && value.length >= minimum && new TextEncoder().encode(value).length <= 72;
+const validPassword = (value, minimum = 1) => typeof value === 'string' && value.length <= 72 &&
+  [...value].length >= minimum && new TextEncoder().encode(value).length <= 72;
+
+function cookieValue(request, name) {
+  return request.headers.get('cookie')?.split(';').map(x => x.trim())
+    .find(x => x.startsWith(name + '='))?.slice(name.length + 1);
+}
 
 export function cookieToken(request) {
-  const pair = request.headers.get('cookie')?.split(';').map(x => x.trim()).find(x => x.startsWith(accessCookie + '='));
-  const value = pair?.slice(accessCookie.length + 1);
+  const value = cookieValue(request, accessCookie);
   return value && /^[A-Za-z0-9_.-]{10,3500}$/.test(value) ? value : null;
 }
 
@@ -42,32 +49,76 @@ export async function sessionGet(request) {
   return response({ user: await profile(await requireUser(request), platformDatabase()) });
 }
 
-export async function sessionPost(request) {
+function checkRate(result) {
+  if (result.status === 429) throw new HttpError(429, 'try again later');
+  if (result.status >= 500) throw new HttpError(503, 'account service unavailable');
+}
+
+async function resetPassword(request, payload, db) {
+  const verifier = cookieValue(request, recoveryCookie);
+  if (!/^[A-Za-z0-9_-]{43}$/.test(verifier ?? '') || typeof payload.code !== 'string' ||
+    !/^[A-Za-z0-9_-]{20,128}$/.test(payload.code)) throw new HttpError(400, 'invalid recovery link');
+  if (!validPassword(payload.password, 10)) throw new HttpError(422, 'invalid password');
+  const exchange = await db.auth('token?grant_type=pkce', { method: 'POST', body: {
+    auth_code: payload.code, code_verifier: verifier,
+  } });
+  checkRate(exchange);
+  const token = exchange.data?.access_token;
+  if (!exchange.ok || typeof token !== 'string' || !token) throw new HttpError(400, 'invalid recovery link');
+  const update = await db.auth('user', { method: 'PUT', token, body: { password: payload.password } });
+  await db.auth(update.ok ? 'logout?scope=global' : 'logout?scope=local', { method: 'POST', token }).catch(() => null);
+  const headers = new Headers({ 'Cache-Control': 'no-store' });
+  headers.append('Set-Cookie', recoveryCookie + '=' + attrs + '0');
+  if (update.ok) headers.append('Set-Cookie', accessCookie + '=' + attrs + '0');
+  return Response.json(update.ok ? { reset: true } : { error: 'password update failed' },
+    { status: update.ok ? 200 : update.status === 429 ? 429 : update.status >= 500 ? 503 : 422, headers });
+}
+
+export async function sessionPost(request, database = platformDatabase) {
   requireSameOrigin(request);
   const { payload } = await readJson(request);
   if (payload.action === 'logout') {
     const token = cookieToken(request);
-    if (token) await platformDatabase().auth('logout?scope=local', { method: 'POST', token }).catch(() => null);
+    if (token) await database().auth('logout?scope=local', { method: 'POST', token }).catch(() => null);
     return response({ user: null }, 200, { 'Set-Cookie': accessCookie + '=' + attrs + '0' });
   }
-  const db = platformDatabase();
-  const email = payload.email?.trim?.();
+  const db = database();
+  if (payload.action === 'reset') return resetPassword(request, payload, db);
+  const email = typeof payload.email === 'string' ? payload.email.trim() : '';
   if (!validEmail(email)) throw new HttpError(400, 'invalid email');
+  if (payload.action === 'recover') {
+    const verifier = randomBytes(32).toString('base64url');
+    const redirect = new URL('/reset-password', request.url).href;
+    const result = await db.auth('recover?redirect_to=' + encodeURIComponent(redirect), { method: 'POST', body: {
+      email, code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 's256',
+    } });
+    checkRate(result);
+    if (!result.ok) throw new HttpError(400, 'recovery unavailable');
+    return response({ pending: true }, 202, { 'Set-Cookie': recoveryCookie + '=' + verifier + attrs + '3600' });
+  }
   if (payload.action === 'register') {
-    if (!validPassword(payload.password, 10) || !/^[a-zA-Z0-9_]{3,20}$/.test(payload.username ?? '') ||
-      payload.acceptTerms !== true || payload.confirmAge18 !== true) throw new HttpError(400, 'invalid registration');
-    const redirect = new URL('/login', request.url).href;
+    if (!validPassword(payload.password, 10) || typeof payload.username !== 'string' ||
+      !/^[a-zA-Z0-9_]{3,20}$/.test(payload.username) || payload.acceptTerms !== true || payload.confirmAge18 !== true) {
+      throw new HttpError(400, 'invalid registration');
+    }
+    const redirect = new URL('/verify-email', request.url).href;
     const result = await db.auth('signup?redirect_to=' + encodeURIComponent(redirect), { method: 'POST', body: {
       email, password: payload.password, data: { username: payload.username },
     } });
-    if (!result.ok) throw new HttpError(result.status === 429 ? 429 : 400, 'registration unavailable');
+    checkRate(result);
+    if (!result.ok) throw new HttpError(400, 'registration unavailable');
     return response({ pending: true }, 201);
   }
   if (payload.action !== 'login' || !validPassword(payload.password)) throw new HttpError(400, 'invalid login');
   const result = await db.auth('token?grant_type=password', { method: 'POST', body: { email, password: payload.password } });
+  checkRate(result);
   const token = result.data?.access_token;
   if (!result.ok || !token || !result.data.user?.email_confirmed_at) {
-    throw new HttpError(result.status === 429 ? 429 : 401, 'invalid login');
+    throw new HttpError(401, 'invalid login');
+  }
+  if (payload.admin === true && result.data.user.app_metadata?.lotobet_role !== 'admin') {
+    await db.auth('logout?scope=local', { method: 'POST', token }).catch(() => null);
+    throw new HttpError(403, 'administrator required');
   }
   const maxAge = Math.max(0, Math.min(Number(result.data.expires_in) || 3600, 3600));
   return response({ user: await profile(result.data.user, db) }, 200, {

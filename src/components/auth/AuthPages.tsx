@@ -1,86 +1,248 @@
-import React, { useState } from 'react';
-import { Eye, EyeOff, LockKeyhole } from 'lucide-react';
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { ArrowLeft, ArrowRight, Eye, EyeOff, Gamepad2, KeyRound, LoaderCircle, LockKeyhole, Mail, MailCheck, UserRound, X } from 'lucide-react';
 import { usePlatform } from '../../context/PlatformContext';
 import { Logo } from '../ui/Logo';
-import { platformRequest, PlatformRequestError, type AccountSession } from '../../services/platform';
+import { authModeForPath, platformRequest, PlatformRequestError, type AccountSession, type AuthMode } from '../../services/platform';
+import { evaluatePasswordStrength } from '../../utils/platformLogic';
+import backdrop from '../../assets/images/auth_backdrop_1796321693352.jpg';
+import './auth.css';
 
-const fieldStyle = 'mt-1.5 h-11 w-full rounded-xl border border-[#303238] bg-[#17181A] px-3 text-[#F5F6F8] focus-visible:outline-2 focus-visible:outline-[#087BFF]';
-
-const AuthPage: React.FC<{ register?: boolean; admin?: boolean }> = ({ register = false, admin = false }) => {
-  const { navigate, setAccount } = usePlatform();
-  const [showPassword, setShowPassword] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [pending, setPending] = useState(false);
-
-  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (busy) return;
-    const fields = new FormData(event.currentTarget);
-    const email = String(fields.get('email') ?? '');
-    const password = String(fields.get('password') ?? '');
-    setBusy(true);
-    setError('');
-    try {
-      const result = await platformRequest<{ user?: AccountSession; pending?: boolean }>('/api/auth/session', 'POST', {
-        action: register ? 'register' : 'login', email, password,
-        ...(register && { username: fields.get('username'), acceptTerms: fields.has('terms'), confirmAge18: fields.has('adult') }),
-      });
-      if (result.user) {
-        setAccount(result.user);
-        navigate(admin && result.user.role === 'admin' ? '/admin' : '/');
-      } else if (result.pending) setPending(true);
-    } catch (reason) {
-      const status = reason instanceof PlatformRequestError ? reason.status : 0;
-      setError(status === 503 ? 'Hesab xidməti hazırda əlçatan deyil.' : status === 429 ? 'Çox cəhd etdin. Bir az sonra yenidən yoxla.'
-        : register ? 'Qeydiyyat alınmadı. Məlumatları yoxla.' : 'E-poçt və şifrəni yoxla. Hesabın e-poçtla təsdiqlənməlidir.');
-    } finally {
-      setBusy(false);
-    }
-  };
-  const heading = admin ? 'Admin panelinə giriş' : register ? 'Hesab yarat' : 'Daxil ol';
-
-  return (
-    <main className="min-h-dvh grid place-items-center bg-[#141414] p-4 text-[#F5F6F8]">
-      <section className="w-full max-w-md rounded-2xl border border-[#303238] bg-[#1C1D20] p-6 sm:p-8">
-        <Logo />
-        <h1 className="mt-6 mb-5 text-2xl font-bold flex items-center gap-2">
-          <LockKeyhole className="size-6 text-[#087BFF]" aria-hidden="true" /> {heading}
-        </h1>
-        {pending ? (
-          <p role="status" className="text-sm text-[#D0D5DF]">E-poçt ünvanına göndərilən təsdiq linkini aç, sonra hesabına daxil ol.</p>
-        ) : (
-          <form onSubmit={submit} className="space-y-4">
-            {register && <label className="block text-sm">İstifadəçi adı<input required name="username" pattern="[a-zA-Z0-9_]{3,20}" autoComplete="username" className={fieldStyle} /></label>}
-            <label className="block text-sm">E-poçt<input required name="email" type="email" autoComplete="email" className={fieldStyle} /></label>
-            <label className="block text-sm">Şifrə
-              <span className="relative block">
-                <input required name="password" type={showPassword ? 'text' : 'password'} autoComplete={register ? 'new-password' : 'current-password'}
-                  minLength={register ? 10 : undefined} maxLength={72} className={fieldStyle + ' pr-12'} />
-                <button type="button" onClick={() => setShowPassword(value => !value)} aria-label={showPassword ? 'Şifrəni gizlət' : 'Şifrəni göstər'}
-                  className="absolute right-2 top-2.5 grid size-8 place-items-center text-[#A0A6B2]">
-                  {showPassword ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
-                </button>
-              </span>
-            </label>
-            {register && <div className="space-y-2 text-sm text-[#D0D5DF]">
-              <label className="flex gap-2"><input required type="checkbox" name="adult" /> 18 və ya daha çox yaşım var.</label>
-              <label className="flex gap-2"><input required type="checkbox" name="terms" /><span><a className="underline" href="/terms">İstifadə şərtləri</a> ilə razıyam.</span></label>
-            </div>}
-            {error && <p role="alert" className="text-sm text-[#FCA5A5]">{error}</p>}
-            <button disabled={busy} className="h-11 w-full rounded-xl bg-[#087BFF] font-semibold disabled:opacity-50">
-              {busy ? 'Gözlə…' : heading}
-            </button>
-          </form>
-        )}
-        {!admin && <button type="button" className="mt-5 text-sm font-semibold text-[#9ACDFF]" onClick={() => navigate(register ? '/login' : '/register')}>
-          {register ? 'Daxil ol' : 'Yeni hesab yarat'}
-        </button>}
-      </section>
-    </main>
-  );
+const headings: Record<AuthMode, string> = {
+  login: 'Hesabına daxil ol',
+  register: 'Hesab yarat',
+  recover: 'Şifrəni bərpa et',
+  reset: 'Yeni şifrə seç',
+  verify: 'E-poçt təsdiqi',
 };
 
-export const LoginPage: React.FC<{ admin?: boolean }> = ({ admin }) => <AuthPage admin={admin} />;
-export const RegisterPage: React.FC = () => <AuthPage register />;
+function Field({ label, icon: Icon, revealable = false, ...input }: React.InputHTMLAttributes<HTMLInputElement> & {
+  label: string;
+  icon: typeof Mail;
+  revealable?: boolean;
+}) {
+  const [visible, setVisible] = useState(false);
+  const id = useId();
+  return (
+    <div className="auth-field">
+      <label htmlFor={id}>{label}</label>
+      <span className="auth-input">
+        <Icon aria-hidden="true" size={18} />
+        <input {...input} id={id} type={revealable ? (visible ? 'text' : 'password') : input.type} />
+        {revealable && (
+          <button type="button" onClick={() => setVisible(!visible)}
+            aria-label={label + (visible ? ' — gizlət' : ' — göstər')} aria-pressed={visible} className="auth-icon">
+            {visible ? <EyeOff size={19} /> : <Eye size={19} />}
+          </button>
+        )}
+      </span>
+    </div>
+  );
+}
 
+function AuthForm({ mode, admin, code, onMode, onClose }: {
+  mode: AuthMode;
+  admin: boolean;
+  code: string | null;
+  onMode: (mode: AuthMode) => void;
+  onClose: () => void;
+}) {
+  const { setAccount } = usePlatform();
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  const [password, setPassword] = useState('');
+  const [expired, setExpired] = useState(false);
+  const requestInFlight = useRef(false);
+  const newPassword = mode === 'register' || mode === 'reset';
+  const strength = evaluatePasswordStrength(password);
+  const level = password ? Math.min(4, strength.score) : 0;
+  const invalidLink = mode === 'reset' && (!code || expired);
+  const hasForm = mode !== 'verify' && !done && !invalidLink;
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (requestInFlight.current) return;
+    setError('');
+    const fields = new FormData(event.currentTarget);
+    const email = String(fields.get('email') ?? '').trim();
+    const secret = String(fields.get('password') ?? '');
+    const username = String(fields.get('username') ?? '').trim();
+    if (mode !== 'reset' && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254)) {
+      setError('Düzgün e-poçt ünvanı daxil et.');
+      return;
+    }
+    if (mode === 'register' && !/^[a-zA-Z0-9_]{3,20}$/.test(username)) {
+      setError('İstifadəçi adı 3–20 latın hərfi, rəqəm və ya alt xətdən ibarət olmalıdır.');
+      return;
+    }
+    if (mode !== 'recover' && (!secret || new TextEncoder().encode(secret).length > 72 || (newPassword && [...secret].length < 10))) {
+      setError(newPassword ? 'Şifrə ən azı 10 simvoldan ibarət olmalı və 72 baytı keçməməlidir.' : 'Şifrəni düzgün daxil et.');
+      return;
+    }
+    if (newPassword && secret !== fields.get('repeat')) {
+      setError('Daxil etdiyin şifrələr eyni olmalıdır.');
+      return;
+    }
+    if (mode === 'register' && (!fields.has('terms') || !fields.has('adult'))) {
+      setError('Yaşını və istifadə şərtlərini təsdiqlə.');
+      return;
+    }
+    requestInFlight.current = true;
+    setBusy(true);
+    try {
+      const payload = mode === 'reset' ? { code, password: secret }
+        : mode === 'recover' ? { email }
+        : { email, password: secret, ...(admin && { admin }),
+          ...(mode === 'register' && { username, acceptTerms: true, confirmAge18: true }) };
+      const result = await platformRequest<{ user?: AccountSession; pending?: boolean; reset?: boolean }>('/api/auth/session', 'POST', { action: mode, ...payload });
+      if (mode === 'login' && result.user) {
+        setAccount(result.user);
+        if (!admin) onClose();
+      } else if ((mode === 'register' || mode === 'recover') && result.pending) {
+        setDone(true);
+      } else if (mode === 'reset' && result.reset) {
+        setAccount(null);
+        setDone(true);
+        window.history.replaceState(window.history.state, '', '/reset-password');
+      } else {
+        setError('Hesab xidməti sorğunu tamamlaya bilmədi.');
+      }
+    } catch (reason) {
+      const status = reason instanceof PlatformRequestError ? reason.status : 0;
+      if (mode === 'reset' && status === 400) {
+        setExpired(true);
+      } else {
+        setError(status === 503 || status === 0 ? 'Hesab xidməti hazırda əlçatan deyil. Bir az sonra yenidən yoxla.'
+          : status === 429 ? 'Çox cəhd edildi. Bir az sonra yenidən yoxla.'
+          : status === 403 ? 'Admin hesabı ilə daxil ol.'
+          : mode === 'register' ? 'Qeydiyyat alınmadı. Məlumatları yoxla.'
+          : mode === 'recover' ? 'Bərpa sorğusu tamamlanmadı. Bir az sonra yenidən yoxla.'
+          : mode === 'reset' ? 'Bu şifrə qəbul edilmədi. Yeni bərpa keçidi alıb başqa şifrə seç.'
+          : 'E-poçt və şifrəni yoxla. Hesabın e-poçtla təsdiqlənməlidir.');
+      }
+    } finally {
+      requestInFlight.current = false;
+      setBusy(false);
+    }
+  }
+
+  if (!hasForm) {
+    const message = invalidLink ? 'Bərpa keçidi etibarsızdır və ya müddəti bitib. Yeni keçid ala bilərsən.'
+      : mode === 'recover' ? 'Bu ünvana hesab bağlıdırsa, şifrəni bərpa etmək üçün e-poçt göndəriləcək. Keçidi bu brauzerdə aç.'
+      : mode === 'reset' ? 'Şifrən yeniləndi. Yeni şifrən ilə hesabına daxil ola bilərsən.'
+      : mode === 'verify' ? 'E-poçt təsdiqindən sonra hesabına daxil ola bilərsən.'
+      : 'Qeydiyyatı tamamlamaq üçün e-poçtuna gələn təsdiq keçidini aç.';
+    return <div className="auth-result">
+      <p role="status"><MailCheck size={22} aria-hidden="true" />{message}</p>
+      <button type="button" className="auth-submit" onClick={() => onMode(invalidLink ? 'recover' : 'login')}>
+        {invalidLink ? 'Yeni keçid al' : 'Girişə qayıt'}<ArrowRight size={18} aria-hidden="true" />
+      </button>
+    </div>;
+  }
+
+  return (
+    <form className="auth-form" noValidate onSubmit={submit} aria-busy={busy}>
+      {mode === 'register' && <Field required name="username" label="İstifadəçi adı" icon={UserRound} autoComplete="username" maxLength={20} />}
+      {mode !== 'reset' && <Field required name="email" label="E-poçt ünvanı" icon={Mail} type="email" autoComplete="email" maxLength={254} />}
+      {mode !== 'recover' && <Field required name="password" label={mode === 'reset' ? 'Yeni şifrə' : 'Şifrə'} icon={LockKeyhole} revealable
+        autoComplete={newPassword ? 'new-password' : 'current-password'} maxLength={72}
+        {...(newPassword && { onChange: (event: React.ChangeEvent<HTMLInputElement>) => setPassword(event.target.value), 'aria-describedby': 'auth-strength' })} />}
+      {newPassword && (
+        <div className="auth-strength" id="auth-strength" aria-live="polite">
+          <div className="auth-meter" data-level={level} aria-hidden="true">
+            {[1, 2, 3, 4].map(index => <i key={index} data-active={index <= level} />)}
+          </div>
+          <span>{password ? 'Şifrə gücü · ' + (level < 2 ? 'Zəif' : level < 4 ? 'Orta' : 'Güclü') : 'Ən azı 10 simvol'}</span>
+        </div>
+      )}
+      {newPassword && <Field required name="repeat" label="Şifrəni təsdiqlə" icon={KeyRound} revealable autoComplete="new-password" maxLength={72} />}
+      {mode === 'login' && !admin && <button type="button" className="auth-link auth-forgot" disabled={busy} onClick={() => onMode('recover')}>Şifrəni unutdum</button>}
+      {mode === 'register' && (
+        <div className="auth-consent">
+          <label><input required type="checkbox" name="terms" />
+            <span><a href="/terms" target="_blank" rel="noopener noreferrer">İstifadə şərtləri</a> və <a href="/privacy" target="_blank" rel="noopener noreferrer">məxfilik siyasəti</a> ilə razıyam.</span>
+          </label>
+          <label><input required type="checkbox" name="adult" /><span>18 yaşım tamam olub.</span></label>
+        </div>
+      )}
+      {error && <p className="auth-error" role="alert">{error}</p>}
+      <button type="submit" className="auth-submit" disabled={busy}>
+        {busy ? 'Gözlə…' : mode === 'register' ? 'Hesab yarat' : mode === 'recover' ? 'Bərpa keçidini göndər' : mode === 'reset' ? 'Şifrəni yenilə' : 'Daxil ol'}
+        {busy ? <LoaderCircle className="auth-spinner" size={19} aria-hidden="true" /> : <ArrowRight size={19} aria-hidden="true" />}
+      </button>
+      {mode === 'register' && <p className="auth-switch">Artıq hesabın var? <button type="button" className="auth-link" disabled={busy} onClick={() => onMode('login')}>Daxil ol</button></p>}
+    </form>
+  );
+}
+
+export function AuthDialog({ mode, admin = false, onMode = () => {}, onClose }: {
+  mode: AuthMode;
+  admin?: boolean;
+  onMode?: (mode: AuthMode) => void;
+  onClose: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
+  const backdropPress = useRef(false);
+  const [code] = useState(() => new URLSearchParams(window.location.search).get('code'));
+  useEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    return () => { element?.close(); };
+  }, []);
+  useEffect(() => {
+    title.current?.focus({ preventScroll: true });
+    dialog.current?.scrollTo(0, 0);
+  }, [mode]);
+
+  return (
+    <dialog ref={dialog} className="auth-dialog" aria-labelledby="auth-title"
+      onCancel={event => { event.preventDefault(); onClose(); }}
+      onPointerDown={event => { backdropPress.current = event.target === dialog.current; }}
+      onClick={event => { if (backdropPress.current && event.target === dialog.current) onClose(); }}>
+      <div className="auth-shell">
+        <aside className="auth-art" style={{ backgroundImage: `linear-gradient(178deg, #080e20a0 0%, #101b3770 34%, #080f21 96%), url(${backdrop})` }}>
+          <div className="auth-art-copy">
+            <Gamepad2 size={27} aria-hidden="true" />
+            <p>Virtual oyun rejimi</p>
+          </div>
+        </aside>
+        <section className="auth-content">
+          <div className="auth-header"><Logo onClick={onClose} /><button type="button" className="auth-icon auth-close" aria-label="Pəncərəni bağla" onClick={onClose}><X size={20} /></button></div>
+          {!admin && (mode === 'login' || mode === 'register') && (
+            <div className="auth-tabs" role="group" aria-label="Hesab əməliyyatları">
+              <button type="button" aria-pressed={mode === 'login'} onClick={() => onMode('login')}>Giriş</button>
+              <button type="button" aria-pressed={mode === 'register'} onClick={() => onMode('register')}>Qeydiyyat</button>
+            </div>
+          )}
+          {!admin && mode !== 'login' && mode !== 'register' && (
+            <button type="button" className="auth-link auth-back" onClick={() => onMode('login')}><ArrowLeft size={16} aria-hidden="true" /> Girişə qayıt</button>
+          )}
+          <h1 ref={title} id="auth-title" tabIndex={-1}>{admin ? 'İdarəetmə panelinə giriş' : headings[mode]}</h1>
+          {mode === 'recover' && <p className="auth-intro">Hesabına bağlı e-poçt ünvanını daxil et.</p>}
+          <AuthForm key={mode} mode={mode} admin={admin} code={code} onMode={onMode} onClose={onClose} />
+          <div className="auth-mobile-note"><Gamepad2 size={16} aria-hidden="true" />Virtual oyun rejimi</div>
+        </section>
+      </div>
+    </dialog>
+  );
+}
+
+export function AuthOverlay() {
+  const { authMode, setAuthMode, currentPath } = usePlatform();
+  useEffect(() => {
+    if (window.location.pathname === '/verify-email' && window.location.hash) {
+      window.history.replaceState(window.history.state, '', '/verify-email');
+    }
+  }, []);
+  if (!authMode || currentPath === '/admin') return null;
+
+  function setMode(mode: AuthMode | null) {
+    if (authModeForPath(window.location.pathname) && mode !== authMode) {
+      window.history.replaceState(window.history.state, '', currentPath);
+    }
+    setAuthMode(mode);
+  }
+
+  return <AuthDialog mode={authMode} onMode={setMode} onClose={() => setMode(null)} />;
+}

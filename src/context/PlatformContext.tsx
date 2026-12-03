@@ -4,7 +4,7 @@ import { BrandConfig, DEFAULT_BRAND_CONFIG, VIRTUAL_CURRENCY_CODE } from '../con
 import { INITIAL_BANNERS } from '../config/banners';
 import { INITIAL_GAME_REGISTRY } from '../config/gameRegistry';
 import { fetchProviderCatalog } from '../services/bigbang';
-import { platformRequest, type AccountSession, type HomeSection } from '../services/platform';
+import { authModeForPath, platformRequest, type AccountSession, type AuthMode, type HomeSection } from '../services/platform';
 import {
   INITIAL_ADMIN_USERS,
   INITIAL_AUDIT_LOGS,
@@ -58,6 +58,8 @@ function getInitialLanguage(): LanguageCode {
 interface PlatformContextValue {
   currentPath: string;
   navigate: (path: string) => void;
+  authMode: AuthMode | null;
+  setAuthMode: (mode: AuthMode | null) => void;
   brandConfig: BrandConfig;
   updateBrandConfig: (patch: Partial<BrandConfig>) => void;
   user: UserProfile;
@@ -150,10 +152,12 @@ const PlatformContext = createContext<PlatformContextValue | null>(null);
 export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [currentPath, setCurrentPath] = useState<string>(() => {
     if (typeof window !== 'undefined') {
-      return window.location.pathname || '/';
+      const path = window.location.pathname;
+      return authModeForPath(path) ? '/' : path || '/';
     }
     return '/';
   });
+  const [authMode, setAuthMode] = useState<AuthMode | null>(() => authModeForPath(window.location.pathname) ?? null);
 
   const [brandConfig, setBrandConfig] = useState<BrandConfig>(DEFAULT_BRAND_CONFIG);
   const [user, setUser] = useState<UserProfile>(() => emptyUser(getInitialLanguage()));
@@ -251,8 +255,19 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   );
 
   const navigate = useCallback((path: string) => {
-    setCurrentPath(path);
     setMobileSidebarOpen(false);
+    const auth = authModeForPath(path);
+    if (auth && window.location.pathname !== '/admin') {
+      setAuthMode(auth);
+      return;
+    }
+    if (auth) {
+      setAuthMode(auth);
+      path = '/';
+    } else {
+      setAuthMode(null);
+    }
+    setCurrentPath(path);
     if (typeof window !== 'undefined' && window.location.pathname !== path) {
       window.history.pushState({}, '', path);
       const mainArea = document.getElementById('main-scroll-area');
@@ -265,7 +280,10 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   useEffect(() => {
     const handlePopState = () => {
-      setCurrentPath(window.location.pathname || '/');
+      const path = window.location.pathname;
+      const auth = authModeForPath(path);
+      setAuthMode(auth ?? null);
+      setCurrentPath(auth ? '/' : path || '/');
     };
     const handleOffline = () => setSystemState('offline');
     const handleOnline = () => setSystemState('ready');
@@ -599,6 +617,8 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         authReady,
         setAccount,
         logout,
+        authMode,
+        setAuthMode,
         updateUser,
         setLanguage,
         t,

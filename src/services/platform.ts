@@ -77,3 +77,15 @@ export async function platformRequest<T>(path: string, method = 'GET', data?: ob
   return response.json();
 }
 
+export type AuthMode = 'login' | 'register' | 'recover' | 'reset' | 'verify';
+
+export function authModeForPath(path: string): AuthMode | undefined {
+  switch (path) {
+    case '/login': return 'login';
+    case '/register': return 'register';
+    case '/forgot-password': return 'recover';
+    case '/reset-password': return 'reset';
+    case '/verify-email': return 'verify';
+  }
+}
+
