@@ -35,10 +35,11 @@ test('launches demos exclusively and rejects a live-mode or foreign launch URL',
 test('CSA catalog retains opaque IDs and requires provider demo support even after admin edits', async () => {
   const studio = { studio: 'pragmaticplay', studio_name: 'Pragmatic Play', category: 'slots' };
   const catalog = await readGames({ games: async () => ({ games: [
-    { ...studio, game_id: 'x1', name: 'Sweet Bonanza', demo: true, images: { portrait: 'https://cdn.example.org/art' } },
+    { ...studio, game_id: 'x1', name: 'Sweet Bonanza', demo: 1, images: { portrait: 'https://cdn.example.org/art' } },
     { ...studio, game_id: 'x2', name: 'Gates of Olympus', demo: false },
     { ...studio, game_id: 'x1', name: 'Duplicate' },
   ] }) });
+  assert.deepEqual(catalog.demoFlags, { enabled: 1, disabled: 1, missing: 0, unrecognized: 0 });
   const settings = validatedSettings({ ...defaultSettings, revision: 0, gameOverrides: { 'csa-x2': { unavailable: false } } });
   const home = catalogView(catalog, settings, new URLSearchParams('scope=home'));
   assert.deepEqual(home.sections[0].gameIds, ['csa-x1', 'csa-x2']);

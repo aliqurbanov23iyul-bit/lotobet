@@ -4,7 +4,7 @@ import { cachedCatalog } from '../../server/platform/catalog.js';
 
 export default route('GET', async () => {
   const client = csaClient();
-  const [{ games, providers }, currencies, account] = await Promise.all([
+  const [{ games, providers, demoFlags, demoFields }, currencies, account] = await Promise.all([
     cachedCatalog('csa'), client.currencies(), client.account().catch(() => null),
   ]);
   const demos = games.filter(game => !game.unavailable);
@@ -17,6 +17,7 @@ export default route('GET', async () => {
     games: games.length, providers: providers.length, demos: demos.length,
     azn: Array.isArray(currencies?.currencies) ? currencies.currencies.includes('AZN') : null,
     walletRegistered: account ? account.wallet_url === process.env.CSA_WALLET_URL : null,
+    demoFlags, demoFields,
     samples: samples.map(({ id, title, provider }) => ({ id, title, provider })),
   }, 200, { 'Vercel-CDN-Cache-Control': 'public, s-maxage=300' });
 });

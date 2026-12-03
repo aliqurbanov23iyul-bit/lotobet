@@ -3,10 +3,12 @@ import { activeCatalogProvider, cachedCatalog, catalogView, paginateCsaCatalog, 
 import { platformConfigured } from '../../server/platform/database.js';
 
 export default route('GET', async (request) => {
-  const [catalog, settings] = await Promise.all([cachedCatalog(), readSettings()]);
   const query = new URL(request.url).searchParams;
-  const view = catalogView(catalog, settings, query);
-  return response(activeCatalogProvider() === 'csa' && query.get('scope') !== 'home' ? paginateCsaCatalog(view, query) : view, 200,
+  const game = query.get('game');
+  const provider = query.size === 1 && /^csa-[A-Za-z0-9_-]{1,80}$/.test(game ?? '') ? 'csa' : activeCatalogProvider();
+  const [catalog, settings] = await Promise.all([cachedCatalog(provider), readSettings()]);
+  const view = catalogView({ games: catalog.games, providers: catalog.providers }, settings, query);
+  return response(provider === 'csa' && query.get('scope') !== 'home' ? paginateCsaCatalog(view, query) : view, 200,
     platformConfigured() ? {} : { 'Vercel-CDN-Cache-Control': 'public, s-maxage=180, stale-while-revalidate=300' });
 });
 
