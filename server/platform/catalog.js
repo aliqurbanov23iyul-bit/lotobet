@@ -100,8 +100,10 @@ export function visibleCatalog(catalog, settings) {
 
 function titleRank(game) {
   const name = game.title.toLowerCase().replace(/[^a-z0-9 ]/g, '');
-  const rank = spotlight.findIndex(t => name === t || name.startsWith(t + ' '));
-  return rank < 0 ? 100 : rank;
+  const exact = spotlight.indexOf(name);
+  if (exact >= 0) return exact;
+  const variant = spotlight.findIndex(title => name.startsWith(title + ' '));
+  return variant < 0 ? 100 : spotlight.length + variant;
 }
 
 export function sectionGames(section, games) {

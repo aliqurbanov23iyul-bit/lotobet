@@ -6,6 +6,8 @@ import { requireUser } from './session.js';
 const games = [
   { id: 1, title: 'A different title', provider: 'Pragmatic', gameType: 'slot' },
   { id: 2, title: 'Sweet Bonanza 1000', provider: 'Pragmatic', gameType: 'slot' },
+  { id: 6, title: 'Gates of Olympus 1000', provider: 'Pragmatic', gameType: 'slot' },
+  { id: 7, title: 'Sweet Bonanza', provider: 'Pragmatic', gameType: 'slot' },
   { id: 3, title: 'Gates of Olympus', provider: 'Pragmatic', gameType: 'slot' },
   { id: 4, title: 'Crash Test', provider: 'Spribe', gameType: 'crash' },
   { id: 5, title: 'New provider title', provider: 'PGSoft', isNew: true },
@@ -17,7 +19,7 @@ test('home gives only requested sections and orders real Pragmatic games by titl
   const settings = validatedSettings({ ...defaultSettings, revision: 0 });
   const home = catalogView(catalog, settings, new URLSearchParams('scope=home'));
   assert.deepEqual(home.sections.map(section => section.id), ['pragmatic', 'popular', 'pg-soft', 'crash', 'hacksaw', 'new', 'all']);
-  assert.deepEqual(home.sections[0].gameIds, [3, 2, 1]);
+  assert.deepEqual(home.sections[0].gameIds, [3, 7, 6, 2, 1]);
   assert.equal(home.games.find(g => g.id === 219367).unavailable, true);
 });
 
