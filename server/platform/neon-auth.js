@@ -52,16 +52,30 @@ async function rateLimit(db, request, action, subject) {
 }
 
 export async function provisionNeonAdmin(db, env = process.env) {
-  const [existing] = await db.query("select id, raw_app_meta_data from lotobet_neon.users where lower(username) = 'admin'");
-  if (existing) return existing.raw_app_meta_data?.lotobet_role === 'admin';
+  const email = env.ADMIN_EMAIL?.trim().toLowerCase();
+  if (!email || !validEmail(email)) return false;
+  const [existing] = await db.query("select id, email, raw_app_meta_data from lotobet_neon.users where lower(username) = 'admin'");
+  if (existing) {
+    if (existing.raw_app_meta_data?.lotobet_role !== 'admin') return false;
+    if (existing.email === email) return true;
+    if (existing.email !== null) return false;
+    const bound = await db.query(`with updated as (
+      update lotobet_neon.users set email = $2
+      where id = $1 and email is null and not exists (select from lotobet_neon.users where email = $2)
+      returning id
+    ) insert into lotobet_neon.audit (actor_id,target_id,action)
+        select id,id,'admin_email_bound' from updated returning id`, [existing.id, email]);
+    return bound.length === 1;
+  }
   if (!validPassword(env.ADMIN_INITIAL_PASSWORD, 14)) return false;
   const password = await passwordHash(env.ADMIN_INITIAL_PASSWORD);
-  await db.query(`with created as (
-    insert into lotobet_neon.users (username, password_hash, raw_app_meta_data)
-    values ('admin', $1, '{"lotobet_role":"admin","lotobet_password_change_required":true}')
+  const created = await db.query(`with created as (
+    insert into lotobet_neon.users (username, email, password_hash, raw_app_meta_data)
+    values ('admin', $1, $2, '{"lotobet_role":"admin","lotobet_password_change_required":true}')
     on conflict do nothing returning id
-  ) insert into lotobet_neon.audit (actor_id,target_id,action) select id,id,'admin_provisioned' from created`, [password]);
-  return true;
+  ) insert into lotobet_neon.audit (actor_id,target_id,action)
+      select id,id,'admin_provisioned' from created returning id`, [email, password]);
+  return created.length === 1;
 }
 
 export async function neonSessionPost(request, payload, db, { cookieToken, profile }) {
@@ -96,6 +110,7 @@ export async function neonSessionPost(request, payload, db, { cookieToken, profi
   const identifier = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : '';
   if (action === 'register') {
     if (!validEmail(identifier) || !validPassword(payload.password, 10) ||
+      identifier === process.env.ADMIN_EMAIL?.trim().toLowerCase() ||
       typeof payload.username !== 'string' || !/^[A-Za-z0-9_]{3,20}$/.test(payload.username) ||
       payload.username.toLowerCase() === 'admin' || payload.acceptTerms !== true || payload.confirmAge18 !== true) {
       throw new HttpError(400, 'invalid registration');
@@ -111,11 +126,14 @@ export async function neonSessionPost(request, payload, db, { cookieToken, profi
     throw new HttpError(400, 'invalid login');
   }
   await rateLimit(db, request, action, identifier);
-  if (adminLogin) await provisionNeonAdmin(db);
+  if (adminLogin) {
+    const provisioned = await provisionNeonAdmin(db);
+    console.info('lotobet_admin_bootstrap', provisioned ? 'ready' : 'not_ready');
+  }
   const [row] = await db.query(`select id,email,username,password_hash,raw_app_meta_data
     from lotobet_neon.users where (${adminLogin ? 'lower(username)' : 'email'}) = $1`, [identifier]);
   if (!await validHash(payload.password, row?.password_hash)) throw new HttpError(401, 'invalid login');
-  if (adminLogin && row.raw_app_meta_data?.lotobet_role !== 'admin') throw new HttpError(403, 'administrator required');
+  if (adminLogin !== (row.raw_app_meta_data?.lotobet_role === 'admin')) throw new HttpError(403, 'account access denied');
   if (await db.rpc('account_blocked', { p_user: row.id })) throw new HttpError(403, 'account blocked');
   const pending = row.raw_app_meta_data?.lotobet_password_change_required === true;
   const token = randomBytes(32).toString('base64url');

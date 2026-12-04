@@ -7,6 +7,7 @@ import { neonSessionPost, neonUser } from './neon-auth.js';
 test('Neon schema migrates idempotently and protects accounts, admin rotation, wheel and wallet', async () => {
   const pg = new PGlite();
   const oldPassword = process.env.ADMIN_INITIAL_PASSWORD;
+  const oldEmail = process.env.ADMIN_EMAIL;
   try {
     await pg.exec(migrationQuery());
     await pg.exec(migrationQuery());
@@ -18,6 +19,7 @@ test('Neon schema migrates idempotently and protects accounts, admin rotation, w
       },
     };
     process.env.ADMIN_INITIAL_PASSWORD = 'Temporary fixture only 123!';
+    process.env.ADMIN_EMAIL = 'operator@example.test';
     const call = (payload, token = '') => neonSessionPost(new Request('https://example.test'), payload, db, {
       cookieToken: () => token, profile: async user => ({ name: user.user_metadata.username }),
     });
@@ -25,6 +27,7 @@ test('Neon schema migrates idempotently and protects accounts, admin rotation, w
       password: 'Fixture only 123!', acceptTerms: true, confirmAge18: true };
     const tokenFrom = result => result.headers.get('set-cookie').split(';')[0].split('=')[1];
     await assert.rejects(call({ ...signup, username: 'Admin' }), { status: 400 });
+    await assert.rejects(call({ ...signup, email: process.env.ADMIN_EMAIL }), { status: 400 });
     assert.equal((await call(signup)).status, 201);
     const playerLogin = { action: 'login', email: signup.email, password: signup.password };
     const player = await call(playerLogin);
@@ -34,6 +37,7 @@ test('Neon schema migrates idempotently and protects accounts, admin rotation, w
     const token = tokenFrom(first);
     assert.equal((await first.json()).passwordChangeRequired, true);
     assert.equal((await neonUser(db, token)).app_metadata.lotobet_password_change_required, true);
+    assert.equal((await neonUser(db, token)).email, process.env.ADMIN_EMAIL);
     await assert.rejects(call({ action: 'change-initial', password: process.env.ADMIN_INITIAL_PASSWORD }, token), { status: 422 });
     assert.equal((await call({ action: 'change-initial', password: 'Updated fixture only 123!' }, token)).status, 200);
     assert.equal(await neonUser(db, token), null);
@@ -77,6 +81,8 @@ test('Neon schema migrates idempotently and protects accounts, admin rotation, w
   } finally {
     if (oldPassword === undefined) delete process.env.ADMIN_INITIAL_PASSWORD;
     else process.env.ADMIN_INITIAL_PASSWORD = oldPassword;
+    if (oldEmail === undefined) delete process.env.ADMIN_EMAIL;
+    else process.env.ADMIN_EMAIL = oldEmail;
     await pg.close();
   }
 });
