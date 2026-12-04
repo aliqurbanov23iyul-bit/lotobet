@@ -52,22 +52,26 @@ async function rateLimit(db, request, action, subject) {
 }
 
 export async function provisionNeonAdmin(db, env = process.env) {
+  const blocked = reason => {
+    console.info('lotobet_admin_bootstrap_blocked', reason);
+    return false;
+  };
   const email = env.ADMIN_EMAIL?.trim().toLowerCase();
-  if (!email || !validEmail(email)) return false;
+  if (!email || !validEmail(email)) return blocked('invalid_admin_email');
   const [existing] = await db.query("select id, email, raw_app_meta_data from lotobet_neon.users where lower(username) = 'admin'");
   if (existing) {
-    if (existing.raw_app_meta_data?.lotobet_role !== 'admin') return false;
+    if (existing.raw_app_meta_data?.lotobet_role !== 'admin') return blocked('username_unavailable');
     if (existing.email === email) return true;
-    if (existing.email !== null) return false;
+    if (existing.email !== null) return blocked('admin_email_mismatch');
     const bound = await db.query(`with updated as (
       update lotobet_neon.users set email = $2
       where id = $1 and email is null and not exists (select from lotobet_neon.users where email = $2)
       returning id
     ) insert into lotobet_neon.audit (actor_id,target_id,action)
         select id,id,'admin_email_bound' from updated returning id`, [existing.id, email]);
-    return bound.length === 1;
+    return bound.length === 1 || blocked('admin_email_unavailable');
   }
-  if (!validPassword(env.ADMIN_INITIAL_PASSWORD, 14)) return false;
+  if (!validPassword(env.ADMIN_INITIAL_PASSWORD, 14)) return blocked('invalid_initial_password');
   const password = await passwordHash(env.ADMIN_INITIAL_PASSWORD);
   const created = await db.query(`with created as (
     insert into lotobet_neon.users (username, email, password_hash, raw_app_meta_data)
@@ -75,7 +79,7 @@ export async function provisionNeonAdmin(db, env = process.env) {
     on conflict do nothing returning id
   ) insert into lotobet_neon.audit (actor_id,target_id,action)
       select id,id,'admin_provisioned' from created returning id`, [email, password]);
-  return created.length === 1;
+  return created.length === 1 || blocked('admin_identity_unavailable');
 }
 
 export async function neonSessionPost(request, payload, db, { cookieToken, profile }) {
