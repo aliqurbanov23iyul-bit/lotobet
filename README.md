@@ -4,6 +4,12 @@ Azərbaycan dilində açılan oyun kataloqu və virtual mükafat platforması. B
 
 ## Lokal yoxlama
 
+Originals və ödəniş sandbox-u Neon-da ayrı virtual balanslardan və ayrı əməliyyat tarixçələrindən istifadə edir. Ödəniş sandbox-u üçün canlı PSP qoşulmayıb. Sınaq hadisələri 300 saniyə vaxt pəncərəsi və HMAC-SHA256 imzası ilə yoxlanılır. İmza Unix vaxtı, yeni sətir və dəqiq JSON sorğu baytları üzərindən hesablanır.
+
+Originals raundunda server toxumunun SHA-256 öhdəliyi mərcdən əvvəl göstərilir. Raundun UUID-si təkrarlanmayan identifikatordur. HMAC-SHA256 açarı server toxumudur. Mesaj raund ID-si, müştəri toxumu, seçim etiketi və sayğacdan ibarət JSON massividir. Qeyri-bərabər paylanmaya səbəb olan baytlar atılır. Plinko etiketləri pin:0–pin:7, Mines etiketləri mine:0–mine:2, Dino etiketləri dino:0–dino:11, Crash etiketləri crash:1–crash:12 olur.
+
+Plinko səkkiz müstəqil ikili addım və 6.00, 2.00, 1.00, 0.80, 0.60, 0.80, 1.00, 2.00, 6.00 əmsalları ilə, qəpiyə yuvarlaqlaşdırmadan əvvəl, 90.46875% nəzəri geri ödəniş verir. Crash-də hər addımda sağ qalma ehtimalı 9/10, Dino-da 3/4, Mines-da i-ci uğurlu addım ehtimalı (13-i)/(16-i) olur (i sıfırdan başlayır). Əvvəlcədən seçilmiş çıxış pilləsində nəzəri geri ödəniş P × floor(98/P) / 100 olur, burada P həmin pilləyə qədər sağ qalma ehtimalıdır. Son ödəniş tam qəpiyə aşağı yuvarlaqlaşdırılır.
+
 Node.js 24 istifadə edin.
 
 ```sh

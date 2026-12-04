@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createHash, createHmac } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { migrationQuery } from './neon.js';
 import { neonSessionPost, neonUser, provisionNeonAdmin } from './neon-auth.js';
+import { advanceOriginal, makeRound, originalView } from './originals.js';
+import { signedPaymentEvent } from './payment-sandbox.js';
 
 test('Neon schema migrates idempotently and protects accounts, admin rotation, wheel and wallet', async () => {
   const pg = new PGlite();
@@ -29,6 +32,10 @@ test('Neon schema migrates idempotently and protects accounts, admin rotation, w
     await assert.rejects(call({ ...signup, username: 'Admin' }), { status: 400 });
     await assert.rejects(call({ ...signup, email: process.env.ADMIN_EMAIL }), { status: 400 });
     assert.equal((await call(signup)).status, 201);
+    assert.equal((await call({ ...signup, email: undefined, username: 'NoEmailPlayer' })).status, 201);
+    await assert.rejects(call({ ...signup, email: undefined, username: 'noemailplayer' }), { status: 409 });
+    assert.equal((await (await call({ action: 'login', username: 'NOEMAILPLAYER', password: signup.password })).json()).user.name,
+      'NoEmailPlayer');
     const playerLogin = { action: 'login', email: signup.email, password: signup.password };
     const player = await call(playerLogin);
     assert.equal((await player.json()).user.name, 'tester123');
@@ -48,6 +55,38 @@ test('Neon schema migrates idempotently and protects accounts, admin rotation, w
 
     const [actor] = await db.query("select id from lotobet_neon.users where username = 'admin'");
     const [target] = await db.query("select id from lotobet_neon.users where username = 'tester123'");
+    const [other] = await db.query("select id from lotobet_neon.users where username = 'NoEmailPlayer'");
+    const move = (id, kind, cents) => db.rpc('payment_sandbox_request', { p_user: target.id, p_id: id, p_kind: kind, p_cents: cents });
+    const settle = (id, event, status, cents, currency = 'AZN') => db.rpc('payment_sandbox_settle', {
+      p_id: id, p_event: event, p_status: status, p_cents: cents, p_currency: currency,
+    });
+    const deposit = '00000000-0000-4000-8000-000000000101';
+    const withdraw = '00000000-0000-4000-8000-000000000102';
+    const completed = '00000000-0000-4000-8000-000000000103';
+    assert.equal(await move(deposit, 'deposit', 1700), 'pending');
+    assert.equal(await settle(deposit, 'usd-event', 'approved', 1700, 'USD'), 'invalid');
+    assert.equal(await settle(deposit, 'deposit-event', 'approved', 1700), 'approved');
+    assert.equal(await settle(deposit, 'deposit-event', 'approved', 1700), 'approved');
+    assert.equal(await settle(deposit, 'late-failure', 'rejected', 1700), 'approved');
+    assert.equal(await move(withdraw, 'withdrawal', 1800), 'funds');
+    assert.equal(await move(withdraw, 'withdrawal', 800), 'pending');
+    assert.equal(await move(withdraw, 'withdrawal', 800), 'pending');
+    assert.equal(await move(completed, 'withdrawal', 900), 'pending');
+    assert.equal(await settle(withdraw, 'withdraw-reject', 'rejected', 800), 'rejected');
+    assert.equal(await settle(withdraw, 'withdraw-reject', 'rejected', 800), 'rejected');
+    assert.equal(await settle(completed, 'withdraw-approved', 'approved', 900), 'approved');
+    const [testWallet] = await db.query('select available,reserved from lotobet_neon.payment_sandbox_accounts where user_id=$1', [target.id]);
+    assert.deepEqual(testWallet, { available: 800, reserved: 0 });
+    const plinko = makeRound('plinko');
+    const [round] = await db.query(`insert into lotobet_neon.original_demo_rounds (user_id,kind,state)
+      values ($1,'plinko',$2) returning id`, [target.id, JSON.stringify(plinko)]);
+    const played = advanceOriginal(plinko, round.id, { action: 'bet', stake: 100, clientSeed: 'fixture_client' }, 0);
+    const args = { p_user: target.id, p_id: round.id, p_revision: 0, p_state: JSON.stringify(played) };
+    assert.equal((await db.rpc('original_demo_commit', { ...args, p_user: other.id })).error, 'conflict');
+    const parallel = await Promise.all([db.rpc('original_demo_commit', args), db.rpc('original_demo_commit', args)]);
+    assert.deepEqual(parallel.map(item => item.error ?? item.revision).sort(), [1, 'conflict']);
+    const ledger = await db.query('select movement,cents from lotobet_neon.original_demo_ledger where round_id=$1 order by movement', [round.id]);
+    assert.deepEqual(ledger, [{ movement: 'bet', cents: 100 }, { movement: 'win', cents: played.payout }]);
     const adjustment = { p_actor: actor.id, p_action: 'adjust_virtual', p_target: target.id,
       p_change: 1700, p_enabled: null, p_settings: null, p_request: 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa' };
     assert.equal((await db.rpc('account_snapshot', { p_user: target.id })).virtual_cents, 0);
@@ -62,6 +101,7 @@ test('Neon schema migrates idempotently and protects accounts, admin rotation, w
     const blocked = await db.rpc('admin_mutate', { ...adjustment, p_action: 'block_user', p_change: null,
       p_enabled: true, p_request: 'cccccccc-cccc-4ccc-cccc-cccccccccccc' });
     assert.equal(blocked.ok, true);
+    assert.equal(await move('00000000-0000-4000-8000-000000000104', 'deposit', 100), 'blocked');
     assert.equal(await neonUser(db, playerToken), null);
     await assert.rejects(call(playerLogin), { status: 403 });
     const overview = await db.rpc('admin_overview', { p_actor: actor.id, p_search: 'tester', p_offset: 0 });
@@ -88,4 +128,28 @@ test('Neon schema migrates idempotently and protects accounts, admin rotation, w
     else process.env.ADMIN_EMAIL = oldEmail;
     await pg.close();
   }
+});
+
+test('Originals commitments and deterministic outcomes are independently reproducible without exposing active seeds', () => {
+  const id = '00000000-0000-4000-8000-000000000105';
+  const input = { action: 'bet', stake: 500, clientSeed: 'fixture_seed' };
+  for (const kind of ['crash','plinko','mines','dino']) {
+    const ready = makeRound(kind);
+    assert.equal(originalView(ready).seed, undefined);
+    const active = advanceOriginal(ready, id, input, 1000);
+    const last = kind === 'crash' ? advanceOriginal(active, id, { action: 'tick' }, 25000)
+      : kind === 'plinko' ? active : advanceOriginal(active, id, { action: 'pick', pick: 0 }, 1100);
+    if (kind === 'crash' || kind === 'plinko') assert.equal(last.phase, 'done');
+    assert.equal(originalView(last).seed, last.phase === 'done' ? ready.seed : undefined);
+    assert.equal(createHash('sha256').update(ready.seed).digest('hex'), ready.commit);
+    if (last.phase === 'done') assert.equal(advanceOriginal(last, id, { action: 'cash' }, 30000), last);
+    assert.deepEqual(advanceOriginal(ready, id, input, 1000), active);
+  }
+  const bytes = Buffer.from('{"cents":500}');
+  const timestamp = '1800000000', secret = 'test-key-'.repeat(4);
+  const signature = createHmac('sha256',secret).update(timestamp+'\n').update(bytes).digest('hex');
+  const headers = new Headers({'x-lotobet-test-timestamp':timestamp,'x-lotobet-test-signature':signature});
+  assert.equal(signedPaymentEvent(headers, bytes, secret, Number(timestamp)*1000), true);
+  assert.equal(signedPaymentEvent(headers, Buffer.from('{"cents":501}'), secret, Number(timestamp)*1000), false);
+  assert.equal(signedPaymentEvent(headers, bytes, secret, Number(timestamp)*1000+301000), false);
 });

@@ -69,9 +69,16 @@ export const GamesCatalogPage: React.FC<GamesCatalogPageProps> = ({
     }
 
     if (mainCatalog && kind !== 'all') {
-      base = base.filter(game => kind === 'other' ? !['slot', 'slots', 'live', 'live_casino', 'crash'].includes(game.tags[2])
-        : kind === 'slots' ? ['slot', 'slots'].includes(game.tags[2])
-        : kind === 'live' ? ['live', 'live_casino'].includes(game.tags[2]) : game.tags[2] === kind);
+      base = base.filter(game => {
+        const type = game.tags[2].toLowerCase();
+        if (kind === 'originals') return game.id.startsWith('original-');
+        if (kind === 'roulette') return type === kind || /\b(roulette|rulet)\b/i.test(game.title);
+        if (kind === 'blackjack') return type === kind || /\bblack[ -]?jack\b/i.test(game.title);
+        if (kind === 'other') return !/^(?:slots?|live(?:[_ -]casino)?|crash|roulette|blackjack)$/.test(type);
+        if (kind === 'slots') return /^slots?$/.test(type);
+        if (kind === 'live') return /^live(?:[_ -]casino)?$/.test(type);
+        return type === kind;
+      });
     }
     return filterAndSortGames(base, {
       query,
@@ -122,7 +129,8 @@ export const GamesCatalogPage: React.FC<GamesCatalogPageProps> = ({
     <div className="space-y-6">
       {mainCatalog && <div className="flex flex-wrap items-center gap-3">
         <CustomSelect options={[{ value: 'all', label: 'Bütün kateqoriyalar' }, { value: 'slots', label: 'Slot' },
-          { value: 'live', label: 'Live Casino' }, { value: 'crash', label: 'Crash' }, { value: 'other', label: 'Digər oyunlar' }]}
+          { value: 'live', label: 'Live Casino' }, { value: 'crash', label: 'Crash' }, { value: 'roulette', label: 'Rulet' },
+          { value: 'blackjack', label: 'Blackjack' }, { value: 'originals', label: 'LOTObet Originals' }, { value: 'other', label: 'Digər oyunlar' }]}
           value={kind} onChange={setKind} ariaLabel="Oyun kateqoriyası" />
       </div>}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
@@ -198,6 +206,7 @@ export const GamesCatalogPage: React.FC<GamesCatalogPageProps> = ({
             ? () => {
                 setQuery('');
                 setProvider('all');
+                setKind('all');
                 setOnlyRecent(false);
                 setOnlyPopular(false);
                 setCategory(GameCategory.ALL);

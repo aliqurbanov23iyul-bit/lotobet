@@ -40,6 +40,7 @@ import {
   SettingsPage,
 } from './components/pages/AccountAndInfoPages';
 import { CatalogAdminPage } from './components/admin/CatalogAdminPage';
+import { OriginalsPage } from './components/games/OriginalsPage';
 
 const AppRouterContent: React.FC = () => {
   const { currentPath, navigate, games, catalogStatus, setProfileModalOpen, isAuthenticated, authReady, setAuthMode, user, t } = usePlatform();
@@ -94,6 +95,9 @@ const AppRouterContent: React.FC = () => {
     }
     if (currentPath.startsWith('/game/')) {
       const slug = currentPath.replace('/game/', '');
+      if (/^original-(crash|plinko|mines|dino)$/.test(slug)) {
+        return <OriginalsPage key={slug} kind={slug.slice(9)} />;
+      }
       const found = games.find((g) => g.enabled && g.slug === slug);
       if (!found && catalogStatus === 'loading') {
         return <p role="status" className="p-6 text-[#B4BAC6]">Oyun yüklənir…</p>;

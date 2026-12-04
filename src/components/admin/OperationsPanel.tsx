@@ -14,7 +14,7 @@ const labels: Record<string, string> = {
   admin_initial_password_changed: 'İlkin şifrə dəyişdirildi',
 };
 interface User { id: string; username: string; email: string | null; balance_cents: number; blocked: boolean; role: string }
-interface RecordItem { id: number; target_id: string | null; action: string; created_at: string; data: { delta_cents?: number; blocked?: boolean } }
+interface RecordItem { id: number; target_id: string | null; action: string; created_at: string; data: { delta_cents?: number; blocked?: boolean; reason?: string } }
 interface Overview { users: User[]; audit: RecordItem[]; site: Partial<SitePreferences> }
 const money = (cents: number) => (cents / 100).toFixed(2) + ' ₼';
 
@@ -25,6 +25,7 @@ export function OperationsPanel({ tab }: { tab: 'users' | 'site' }) {
   const [reload, setReload] = useState(0);
   const [userId, setUserId] = useState('');
   const [amount, setAmount] = useState('');
+  const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [site, setSite] = useState<SitePreferences>();
@@ -91,10 +92,14 @@ export function OperationsPanel({ tab }: { tab: 'users' | 'site' }) {
           <form className="flex flex-wrap gap-2" onSubmit={event => {
             event.preventDefault();
             if (!/^-?\d{1,5}(?:[.,]\d{1,2})?$/.test(amount)) { setMessage('AZN məbləğini düzgün daxil et.'); return; }
-            void write({ action: 'adjust_virtual', target: selected.id, change: Math.round(Number(amount.replace(',', '.')) * 100) });
+            const [whole, fraction = ''] = amount.replace('-', '').replace(',', '.').split('.');
+            const cents = (Number(whole) * 100 + Number(fraction.padEnd(2, '0'))) * (amount.startsWith('-') ? -1 : 1);
+            void write({ action: 'adjust_virtual', target: selected.id, change: cents, reason });
           }}>
             <input className={field} inputMode="decimal" value={amount} onChange={event => setAmount(event.target.value)}
               aria-label="Virtual AZN dəyişikliyi" placeholder="17.00" required />
+            <input className={field} value={reason} onChange={event => setReason(event.target.value)}
+              aria-label="Balans düzəlişinin səbəbi" placeholder="Düzəlişin səbəbi" minLength={3} maxLength={240} required />
             <button className={button} disabled={busy}>Virtual balansı dəyiş</button>
             <button type="button" className={button} disabled={busy}
               onClick={() => write({ action: 'block_user', target: selected.id, enabled: !selected.blocked })}>
@@ -112,6 +117,7 @@ export function OperationsPanel({ tab }: { tab: 'users' | 'site' }) {
             <span>{labels[item.action] ?? item.action}</span>
             {item.target_id && <span>{item.target_id.slice(0, 8).toUpperCase()}</span>}
             {item.data.delta_cents !== undefined && <span>{money(item.data.delta_cents)}</span>}
+            {item.data.reason && <span>{item.data.reason}</span>}
             {item.data.blocked !== undefined && <span>{item.data.blocked ? 'Bloklandı' : 'Blok açıldı'}</span>}
           </li>)}
           {data?.audit.length === 0 && <li>Hələ əməliyyat yoxdur.</li>}

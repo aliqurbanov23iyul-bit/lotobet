@@ -99,22 +99,23 @@ export async function neonSessionPost(request, payload, db, { cookieToken, profi
   }
 
   const adminLogin = action === 'login' && payload.admin === true;
-  const suppliedIdentifier = adminLogin ? payload.username ?? payload.email : payload.email;
+  const suppliedIdentifier = payload.action === 'login' ? payload.username ?? payload.email : payload.email;
   const identifier = typeof suppliedIdentifier === 'string' ? suppliedIdentifier.trim().toLowerCase() : '';
+  const validUsername = value => /^[A-Za-z0-9_]{3,20}$/.test(value);
   if (action === 'register') {
-    if (!validEmail(identifier) || !validPassword(payload.password, 10) ||
-      identifier === process.env.ADMIN_EMAIL?.trim().toLowerCase() ||
-      typeof payload.username !== 'string' || !/^[A-Za-z0-9_]{3,20}$/.test(payload.username) ||
+    if ((identifier && (!validEmail(identifier) || identifier === process.env.ADMIN_EMAIL?.trim().toLowerCase())) ||
+      !validPassword(payload.password, 10) ||
+      typeof payload.username !== 'string' || !validUsername(payload.username) ||
       payload.username.toLowerCase() === 'admin' || payload.acceptTerms !== true || payload.confirmAge18 !== true) {
       throw new HttpError(400, 'invalid registration');
     }
-    await rateLimit(db, request, action, identifier);
+    await rateLimit(db, request, action, payload.username.toLowerCase());
     const created = await db.query(`insert into lotobet_neon.users (email,username,password_hash)
-      values ($1,$2,$3) on conflict do nothing returning id`, [identifier, payload.username, await passwordHash(payload.password)]);
+      values ($1,$2,$3) on conflict do nothing returning id`, [identifier || null, payload.username, await passwordHash(payload.password)]);
     if (!created.length) throw new HttpError(409, 'registration unavailable');
     return response({ registered: true }, 201);
   }
-  if (action !== 'login' || !(adminLogin ? identifier === 'admin' : validEmail(identifier)) || !validPassword(payload.password, 1)) {
+  if (action !== 'login' || !(adminLogin ? identifier === 'admin' : validEmail(identifier) || validUsername(identifier)) || !validPassword(payload.password, 1)) {
     throw new HttpError(400, 'invalid login');
   }
   await rateLimit(db, request, action, identifier);
@@ -123,7 +124,7 @@ export async function neonSessionPost(request, payload, db, { cookieToken, profi
     console.info('lotobet_admin_bootstrap', provisioned ? 'ready' : 'not_ready');
   }
   const [row] = await db.query(`select id,email,username,password_hash,raw_app_meta_data
-    from lotobet_neon.users where (${adminLogin ? 'lower(username)' : 'email'}) = $1`, [identifier]);
+    from lotobet_neon.users where (${validEmail(identifier) ? 'email' : 'lower(username)'}) = $1`, [identifier]);
   if (!await validHash(payload.password, row?.password_hash)) throw new HttpError(401, 'invalid login');
   if (adminLogin !== (row.raw_app_meta_data?.lotobet_role === 'admin')) throw new HttpError(403, 'account access denied');
   if (await db.rpc('account_blocked', { p_user: row.id })) throw new HttpError(403, 'account blocked');

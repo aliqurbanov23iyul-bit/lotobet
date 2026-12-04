@@ -66,11 +66,17 @@ function AuthForm({ mode: requestedMode, admin, code, onMode, onClose }: {
     if (requestInFlight.current) return;
     setError('');
     const fields = new FormData(event.currentTarget);
-    const email = String(fields.get('email') ?? '').trim();
+    const identifier = String(fields.get('identifier') ?? '').trim();
+    const email = String(fields.get('email') ?? (identifier.includes('@') ? identifier : '')).trim();
     const secret = String(fields.get('password') ?? '');
-    const username = String(fields.get('username') ?? '').trim();
-    if (mode !== 'reset' && (admin ? username.toLowerCase() !== 'admin' : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254)) {
-      setError(admin ? 'Administrator istifadəçi adı admin olmalıdır.' : 'Düzgün e-poçt ünvanı daxil et.');
+    const username = String(fields.get('username') ?? (!identifier.includes('@') ? identifier : '')).trim();
+    const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 254;
+    const validUsername = /^[a-zA-Z0-9_]{3,20}$/.test(username);
+    if (mode !== 'reset' && (admin ? username.toLowerCase() !== 'admin'
+      : mode === 'recover' ? !validEmail
+      : mode === 'register' ? Boolean(email) && !validEmail
+      : !validEmail && !validUsername)) {
+      setError(admin ? 'Administrator istifadəçi adı admin olmalıdır.' : 'İstifadəçi adını və ya e-poçt ünvanını yoxla.');
       return;
     }
     if (mode === 'register' && !/^[a-zA-Z0-9_]{3,20}$/.test(username)) {
@@ -96,7 +102,7 @@ function AuthForm({ mode: requestedMode, admin, code, onMode, onClose }: {
       const payload = mode === 'reset' ? { code, password: secret }
         : mode === 'recover' ? { email }
         : admin ? { username, password: secret, admin: true }
-        : { email, password: secret,
+        : { email, password: secret, ...(mode === 'login' && !validEmail && { username }),
           ...(mode === 'register' && { username, acceptTerms: true, confirmAge18: true }) };
       const result = await platformRequest<{ user?: AccountSession; pending?: boolean; registered?: boolean; reset?: boolean; passwordChangeRequired?: boolean }>(
         '/api/auth/session', 'POST', { action: initialChange ? 'change-initial' : mode, ...payload });
@@ -126,7 +132,7 @@ function AuthForm({ mode: requestedMode, admin, code, onMode, onClose }: {
           : mode === 'register' ? 'Qeydiyyat alınmadı. Məlumatları yoxla.'
           : mode === 'recover' ? 'Bərpa sorğusu tamamlanmadı. Bir az sonra yenidən yoxla.'
           : mode === 'reset' ? 'Bu şifrə qəbul edilmədi. Başqa şifrə seç.'
-          : admin ? 'İstifadəçi adını və şifrəni yoxla.' : 'E-poçt ünvanını və şifrəni yoxla.');
+          : 'Giriş məlumatlarını və şifrəni yoxla.');
       }
     } finally {
       requestInFlight.current = false;
@@ -155,8 +161,11 @@ function AuthForm({ mode: requestedMode, admin, code, onMode, onClose }: {
     <form className="auth-form" noValidate onSubmit={submit} aria-busy={busy}>
       {mode === 'register' && <Field required name="username" label="İstifadəçi adı" icon={UserRound} autoComplete="username" maxLength={20} />}
       {initialChange && <p className="auth-intro">İlk giriş üçün müvəqqəti şifrəni dəyiş.</p>}
-      {mode !== 'reset' && <Field required name={admin ? 'username' : 'email'} label={admin ? 'İstifadəçi adı' : 'E-poçt ünvanı'} icon={admin ? UserRound : Mail}
-        type={admin ? 'text' : 'email'} autoComplete={admin ? 'username' : 'email'} maxLength={254} />}
+      {mode === 'login' && <Field required name={admin ? 'username' : 'identifier'}
+        label={admin ? 'İstifadəçi adı' : 'İstifadəçi adı və ya e-poçt'} icon={UserRound} autoComplete="username" maxLength={254} />}
+      {(mode === 'register' || mode === 'recover') && <Field required={mode === 'recover'} name="email"
+        label={mode === 'register' ? 'E-poçt ünvanı (istəyə bağlı)' : 'E-poçt ünvanı'}
+        icon={Mail} type="email" autoComplete="email" maxLength={254} />}
       {mode !== 'recover' && <Field required name="password" label={mode === 'reset' ? 'Yeni şifrə' : 'Şifrə'} icon={LockKeyhole} revealable
         autoComplete={newPassword ? 'new-password' : 'current-password'} maxLength={72}
         {...(newPassword && { onChange: (event: React.ChangeEvent<HTMLInputElement>) => setPassword(event.target.value), 'aria-describedby': 'auth-strength' })} />}

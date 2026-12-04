@@ -36,7 +36,7 @@ export function siteSettings(value) {
 
 export async function adminChange(db, actor, payload) {
   if (db.kind !== 'neon') throw new HttpError(503, 'Neon administration unavailable');
-  const { action, target, change, enabled, settings, request } = payload;
+  const { action, target, change, enabled, settings, request, reason } = payload;
   if (!uuid.test(request ?? '') || !['adjust_virtual', 'block_user', 'site_settings'].includes(action)) {
     throw new HttpError(400, 'invalid admin request');
   }
@@ -45,9 +45,14 @@ export async function adminChange(db, actor, payload) {
   if (action === 'adjust_virtual' && (!Number.isInteger(change) || !change || Math.abs(change) > 1_000_000)) {
     throw new HttpError(400, 'invalid virtual adjustment');
   }
-  const result = await db.rpc('admin_mutate', {
+  if (action === 'adjust_virtual' && (!text(reason, 240) || reason.trim().length < 3)) {
+    throw new HttpError(400, 'adjustment reason required');
+  }
+  const result = action === 'adjust_virtual' ? await db.rpc('admin_adjust_reason', {
+    p_actor: actor, p_target: target, p_change: change, p_request: request, p_reason: reason,
+  }) : await db.rpc('admin_mutate', {
     p_actor: actor, p_action: action, p_target: action === 'site_settings' ? null : target,
-    p_change: action === 'adjust_virtual' ? change : null, p_enabled: action === 'block_user' ? enabled : null,
+    p_change: null, p_enabled: action === 'block_user' ? enabled : null,
     p_settings: action === 'site_settings' ? siteSettings(settings) : null, p_request: request,
   });
   if (!result?.ok) throw new HttpError(409, result?.error ?? 'admin operation rejected');

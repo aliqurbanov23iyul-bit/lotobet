@@ -55,6 +55,7 @@ import { CustomToggle } from '../ui/CustomControls';
 import { COUNTRY_OPTIONS, FlagIcon } from '../ui/Flags';
 import { ModalShell } from '../ui/ModalShell';
 import { WhatsAppBrandIcon } from '../ui/SocialIcons';
+import { SandboxPayments } from '../wallet/SandboxPayments';
 
 export const ProfileModal: React.FC = () => {
   const {
@@ -306,15 +307,8 @@ export const ProfileModal: React.FC = () => {
       case 'root':
         return (
           <div className="space-y-4">
-            {/* Centered User Identity */}
             <div className="flex flex-col items-center text-center pt-1 pb-2">
-              <img
-                src={user.avatarUrl}
-                alt={user.username}
-                className="w-16 h-16 rounded-full object-cover border-2 border-[#F0F1F3] shadow-xs"
-                referrerPolicy="no-referrer"
-              />
-              <div className="text-[20px] sm:text-[22px] font-bold text-[#15171C] mt-2.5 tracking-tight">
+              <div className="text-[20px] sm:text-[22px] font-bold text-[#15171C] tracking-tight">
                 {user.username}
               </div>
               <div className="flex items-center justify-center gap-1.5 mt-1 text-[14px] text-[#737B89] font-mono tabular-nums">
@@ -490,6 +484,7 @@ export const ProfileModal: React.FC = () => {
                 {t.profileModal.menuHistory}
               </button>
             </div>
+            <SandboxPayments key={currentView} kind={isDeposit ? 'deposit' : 'withdrawal'} />
           </div>
         );
       }

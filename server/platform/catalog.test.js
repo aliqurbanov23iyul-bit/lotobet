@@ -63,9 +63,9 @@ test('RivoCode home puts Pragmatic first and publishes only approved original co
   assert.equal(view({ RIVOCODE_PUBLIC_IMAGES_APPROVED: 'true' }).games[0].thumbnail, game.thumbnail);
 });
 
-test('legacy BigBang and CSA game IDs cannot reach the launch providers', async () => {
+test('removed CSA and invalid provider IDs cannot reach the launch providers', async () => {
   const url = 'https://lotobet.test/api/games/launch';
-  for (const gameId of [123, 'csa-old']) {
+  for (const gameId of ['bigbang-invalid', 'csa-old']) {
     const request = new Request(url, { method: 'POST', headers: { origin: new URL(url).origin,
       'content-type': 'application/json' }, body: JSON.stringify({ gameId }) });
     assert.equal((await launch.fetch(request)).status, 404);

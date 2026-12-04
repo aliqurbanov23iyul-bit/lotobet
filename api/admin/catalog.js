@@ -1,14 +1,15 @@
 import { HttpError, readJson, requireSameOrigin, response, route } from '../../server/bigbang/http.js';
-import { cachedCatalog, defaultSettings, paginateCsaCatalog, readSettings, validatedSettings, visibleCatalog, withRivoSections } from '../../server/platform/catalog.js';
+import { defaultSettings, paginateCsaCatalog, readSettings, readSiteCatalog, validatedSettings, visibleCatalog, withRivoSections } from '../../server/platform/catalog.js';
 import { platformDatabase } from '../../server/platform/database.js';
 import { requireUser } from '../../server/platform/session.js';
-import { rivoPublicCatalog } from '../../server/rivocode/client.js';
 import { adminChange } from '../../server/platform/admin.js';
+import { sandboxAdminPayments } from '../../server/platform/payment-sandbox.js';
 
 const get = route('GET', async (request) => {
   const db = platformDatabase();
   const user = await requireUser(request, db, true);
   const query = new URL(request.url).searchParams;
+  if (query.get('scope') === 'payments') return sandboxAdminPayments(db, user);
   if (query.get('scope') === 'management') {
     if (db.kind !== 'neon') throw new HttpError(503, 'Neon administration unavailable');
     const search = (query.get('search') ?? '').trim().slice(0, 128);
@@ -16,9 +17,9 @@ const get = route('GET', async (request) => {
     if (!/^\d{1,7}$/.test(offset)) throw new HttpError(400, 'invalid page');
     return response(await db.rpc('admin_overview', { p_actor: user.id, p_search: search, p_offset: Number(offset) }));
   }
-  const [settings, catalog] = await Promise.all([readSettings(), cachedCatalog()]);
-  const view = visibleCatalog(rivoPublicCatalog(catalog), defaultSettings);
-  return response({ settings: { ...withRivoSections(settings, catalog), source: 'rivocode' },
+  const [settings, catalog] = await Promise.all([readSettings(), readSiteCatalog()]);
+  const view = visibleCatalog(catalog, defaultSettings);
+  return response({ settings: withRivoSections(settings, catalog),
     catalog: paginateCsaCatalog(view, query) });
 });
 const put = route('PUT', async (request) => {
@@ -26,9 +27,9 @@ const put = route('PUT', async (request) => {
   const db = platformDatabase();
   const user = await requireUser(request, db, true);
   const { payload } = await readJson(request);
+  if (['sandbox_payment_limits','sandbox_payment_status'].includes(payload.action)) return sandboxAdminPayments(db, user, payload);
   if (payload.action !== undefined) return response(await adminChange(db, user.id, payload));
   const { revision, ...settings } = validatedSettings(payload);
-  if (settings.source && settings.source !== 'rivocode') throw new HttpError(400, 'RivoCode is the only catalog provider');
   const next = await db.rpc('save_catalog_settings', { p_revision: revision, p_settings: settings, p_actor: user.id });
   if (next == null) throw new HttpError(409, 'catalog revision changed');
   return response({ settings: { ...settings, revision: next } });

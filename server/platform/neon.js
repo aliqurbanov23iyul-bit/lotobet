@@ -6,6 +6,8 @@ const readAuth = () => readFileSync(new URL('../../db/lotobet-neon-auth.sql', im
 const readPlatform = () => readFileSync(new URL('../../db/lotobet-platform.sql', import.meta.url), 'utf8');
 const readRivo = () => readFileSync(new URL('../../db/rivocode-test-wallet.sql', import.meta.url), 'utf8');
 const readAdmin = () => readFileSync(new URL('../../db/lotobet-neon-admin.sql', import.meta.url), 'utf8');
+const readOriginals = () => readFileSync(new URL('../../db/lotobet-originals-demo.sql', import.meta.url), 'utf8');
+const readPayments = () => readFileSync(new URL('../../db/lotobet-payment-sandbox.sql', import.meta.url), 'utf8');
 
 export function neonUrl(env = process.env) {
   const found = env.DATABASE_URL ?? env.DATABASE_POSTGRES_URL;
@@ -35,6 +37,14 @@ export function migrationQuery() {
       if not exists (select from lotobet_neon.migrations where version = 1) then
         execute $migration_sql$${ddl}$migration_sql$;
         insert into lotobet_neon.migrations values (1);
+      end if;
+      if not exists (select from lotobet_neon.migrations where version = 2) then
+        execute $originals_sql$${readOriginals()}$originals_sql$;
+        insert into lotobet_neon.migrations values (2);
+      end if;
+      if not exists (select from lotobet_neon.migrations where version = 3) then
+        execute $payments_sql$${readPayments()}$payments_sql$;
+        insert into lotobet_neon.migrations values (3);
       end if;
     end
   $lotobet_migration$`;

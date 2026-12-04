@@ -177,6 +177,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     : currentPath.startsWith('/game/bigbang-') ? '?game=' + encodeURIComponent(currentPath.slice('/game/bigbang-'.length))
     : currentPath.startsWith('/game/csa-') ? '?game=' + encodeURIComponent(currentPath.slice('/game/'.length))
     : currentPath.startsWith('/game/rivo-') ? '?game=' + encodeURIComponent(currentPath.slice('/game/'.length))
+    : currentPath.startsWith('/game/original-') ? '?game=' + encodeURIComponent(currentPath.slice('/game/'.length))
     : currentPath === '/games' || currentPath.startsWith('/games/') || currentPath === '/favorites' || currentPath === '/recently-played' ? '' : null;
 
   useEffect(() => {

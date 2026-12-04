@@ -3,6 +3,7 @@ import { ArrowDown, ArrowLeft, ArrowUp, GripVertical, LayoutGrid, ListFilter, Sa
 import { usePlatform } from '../../context/PlatformContext';
 import { loadAdminCatalog, platformRequest, PlatformRequestError, type AdminCatalog, type CatalogSettings, type EditorialSection, type GameOverride } from '../../services/platform';
 import { OperationsPanel } from './OperationsPanel';
+import { SandboxPayments } from '../wallet/SandboxPayments';
 
 const button = 'min-h-9 rounded-lg border border-[#303238] bg-[#24262A] px-3 py-1.5 text-sm hover:border-[#087BFF] disabled:opacity-40';
 const input = 'min-h-9 w-full rounded-lg border border-[#303238] bg-[#17181A] px-3 py-1.5 text-sm';
@@ -21,7 +22,7 @@ export const CatalogAdminPage: React.FC = () => {
   const { navigate, logout, user } = usePlatform();
   const [data, setData] = useState<AdminCatalog>();
   const [draft, setDraft] = useState<CatalogSettings>();
-  const [tab, setTab] = useState<'home' | 'games' | 'users' | 'site'>('home');
+  const [tab, setTab] = useState<'home' | 'games' | 'users' | 'site' | 'payments'>('home');
   const [sectionId, setSectionId] = useState('');
   const [newTitle, setNewTitle] = useState('');
   const [search, setSearch] = useState('');
@@ -120,7 +121,7 @@ export const CatalogAdminPage: React.FC = () => {
           </div>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={button} onClick={logout}>Çıxış</button>
-            <button type="button" disabled={!draft || saving || tab === 'users' || tab === 'site'} onClick={save} className={button + ' inline-flex items-center gap-2 border-[#087BFF]'}>
+            <button type="button" disabled={!draft || saving || (tab !== 'home' && tab !== 'games')} onClick={save} className={button + ' inline-flex items-center gap-2 border-[#087BFF]'}>
               <Save className="size-4" /> {saving ? 'Saxlanılır…' : 'Yadda saxla'}
             </button>
           </div>
@@ -134,8 +135,10 @@ export const CatalogAdminPage: React.FC = () => {
           </button>
           <button type="button" aria-pressed={tab === 'users'} className={button} onClick={() => setTab('users')}>İstifadəçilər və audit</button>
           <button type="button" aria-pressed={tab === 'site'} className={button} onClick={() => setTab('site')}>Sayt parametrləri</button>
+          <button type="button" aria-pressed={tab === 'payments'} className={button} onClick={() => setTab('payments')}>Sandbox ödənişlər</button>
         </nav>
         {(tab === 'users' || tab === 'site') && <OperationsPanel tab={tab} />}
+        {tab === 'payments' && <div className={PANEL}><SandboxPayments admin /></div>}
         {draft && tab === 'games' && <section className={PANEL + ' space-y-2'}>
           <p className="text-sm text-[#A0A6B2]">{rivo ? `RivoCode · ${rivo.providers} provayder · ${rivo.games} oyun · ${rivo.demoGames} açıq demo` : 'RivoCode bağlantısı təsdiqlənməyib.'}</p>
           {rivo && <p className="text-sm text-[#A0A6B2]">Yayım icazəsi konfiqurasiya edilmiş şəkillər {rivo.publishedImages} / {rivo.imageUrls}</p>}

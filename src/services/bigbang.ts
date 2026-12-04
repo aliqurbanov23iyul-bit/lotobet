@@ -32,7 +32,8 @@ export async function fetchProviderCatalog(signal: AbortSignal, query: string) {
     description: '',
     provider: providers.get(game.provider) ?? game.provider,
     tags: [game.provider, game.name ?? '', game.gameType ?? ''],
-    category: game.gameType === 'crash' ? GameCategory.MINI : game.gameType === 'live' ? GameCategory.CLASSIC : GameCategory.SLOTS,
+    category: /^slots?$/i.test(game.gameType ?? '') ? GameCategory.SLOTS
+      : /^(live|blackjack|roulette|table)/i.test(game.gameType ?? '') ? GameCategory.CLASSIC : GameCategory.MINI,
     coverImage: game.thumbnail ?? undefined,
     visualTheme: 'classic_777',
     mobileSupported: game.mobileSupported ?? true,

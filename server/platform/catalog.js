@@ -1,7 +1,8 @@
 import { HttpError } from '../bigbang/http.js';
 import { readCatalog } from '../bigbang/provider.js';
 import { readGames } from '../csa/client.js';
-import { readRivoCatalog } from '../rivocode/client.js';
+import { readRivoCatalog, rivoPublicCatalog } from '../rivocode/client.js';
+import { originalCatalog } from './originals.js';
 import { platformConfigured, platformDatabase } from './database.js';
 
 const providerSections = [
@@ -39,7 +40,7 @@ export function validatedSettings(value) {
   }
   const slug = (id) => typeof id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(id);
   const positiveId = (id) => Number.isSafeInteger(id) && id > 0;
-  const providerId = (id) => typeof id === 'string' && /^(?:csa|rivo)-[A-Za-z0-9_-]{1,80}$/.test(id);
+  const providerId = (id) => typeof id === 'string' && /^(?:csa|rivo|original)-[A-Za-z0-9_-]{1,80}$/.test(id);
   if (value.source !== undefined && !['bigbang', 'csa', 'rivocode'].includes(value.source)) {
     throw new HttpError(400, 'invalid catalog provider');
   }
@@ -97,6 +98,26 @@ export function cachedCatalog(provider = 'rivocode') {
   return promise;
 }
 
+export async function readSiteCatalog(source) {
+  if (source === 'rivocode') return rivoPublicCatalog(await cachedCatalog('rivocode'));
+  if (source === 'bigbang') return cachedCatalog('bigbang');
+  const [rivo, bigbang] = await Promise.allSettled([readSiteCatalog('rivocode'), readSiteCatalog('bigbang')]);
+  const available = [rivo, bigbang].filter(result => result.status === 'fulfilled').map(result => result.value);
+  available.push(originalCatalog);
+  const providers = new Map(available.flatMap(catalog => catalog.providers.map(provider => [provider.slug, provider])));
+  return { games: available.flatMap(catalog => catalog.games), providers: [...providers.values()], mode: 'sandbox' };
+}
+
+function gameKind(game) {
+  const type = String(game.gameType ?? '').toLowerCase();
+  const title = game.title.toLowerCase();
+  if (/\bblack[ -]?jack\b/.test(title) || type === 'blackjack') return 'blackjack';
+  if (/\b(roulette|rulet)\b/.test(title) || type === 'roulette') return 'roulette';
+  if (/^slots?$/.test(type)) return 'slots';
+  if (/^live(?:[ _-]casino)?$/.test(type)) return 'live';
+  return type;
+}
+
 function inProviderSection(section, game) {
   const normalize = value => value.toLowerCase().replace(/[-_]/g, '');
   const provider = normalize(game.provider);
@@ -111,10 +132,21 @@ export function withRivoSections(settings, catalog) {
   const sections = settings.sections.filter(section => section.id !== 'pragmatic');
   const pragmatic = settings.sections.find(section => section.id === 'pragmatic') ?? defaultSettings.sections[0];
   sections.unshift({ ...pragmatic, providers: [...new Set([...pragmatic.providers, ...defaultSettings.sections[0].providers])] });
+  const types = [['originals', 'LOTObet Originals'], ['slots', 'Slotlar'], ['live', 'Live Casino'],
+    ['roulette', 'Rulet'], ['blackjack', 'Blackjack']];
+  for (const [id, title] of types) {
+    if (sections.length < 30 && !sections.some(section => section.id === id) && catalog.games.some(game =>
+      gameKind(game) === id || (id === 'live' && /^live/i.test(game.gameType ?? '')) ||
+      (id === 'originals' && game.provider === 'lotobet-originals'))) {
+      sections.splice(Math.max(1, sections.findIndex(section => section.id === 'all')), 0,
+        { id, title, providers: [], gameIds: [], limit: 12 });
+    }
+  }
   const pos = sections.findIndex(section => section.id === 'all');
   const extras = [];
   for (const provider of catalog.providers) {
     if (sections.length + extras.length >= 30) break;
+    if (provider.slug === 'lotobet-originals') continue;
     if (sections.some(section => inProviderSection(section, { provider: provider.slug }))) continue;
     const id = 'rivo-' + provider.slug.slice(0, 59);
     if (sections.some(section => section.id === id) || extras.some(section => section.id === id)) continue;
@@ -151,6 +183,9 @@ export function sectionGames(section, games) {
     if (section.id === 'popular') return game.featured || game.isPopular || titleRank(game) < 100;
     if (section.id === 'new') return game.isNew === true;
     if (section.id === 'crash') return game.gameType === 'crash';
+    if (section.id === 'originals') return game.provider === 'lotobet-originals';
+    if (section.id === 'live') return /^live/i.test(game.gameType ?? '');
+    if (['slots', 'roulette', 'blackjack'].includes(section.id)) return gameKind(game) === section.id;
     return inProviderSection(section, game);
   });
   return base.sort((a, b) => {
