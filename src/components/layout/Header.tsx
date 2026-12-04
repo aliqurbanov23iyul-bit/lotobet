@@ -243,41 +243,32 @@ export const Header: React.FC = () => {
               aria-label={t.header.openProfile}
               className="w-9 h-9 sm:w-10 sm:h-10 min-w-[38px] min-h-[38px] flex items-center justify-center rounded-xl bg-[#24262A] hover:bg-[#2C2E32] border border-[#303238] text-[#F5F6F8] transition-colors duration-150 overflow-hidden shrink-0"
             >
-              {user.avatarUrl ? (
-                <img
-                  src={user.avatarUrl}
-                  alt={user.username}
-                  className="w-full h-full object-cover"
-                  referrerPolicy="no-referrer"
-                />
-              ) : (
-                <User className="w-[22px] h-[22px]" />
-              )}
+              <User className="w-[22px] h-[22px]" aria-hidden="true" />
             </button>
           </>
         ) : (
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => setLanguageModalOpen(true)}
               aria-label={t.sidebar.languageLabel}
-              className="inline-flex items-center gap-1.5 h-9 sm:h-10 px-2.5 rounded-xl bg-[#24262A] hover:bg-[#2C2E32] border border-[#303238] text-[13px] font-semibold text-[#F5F6F8] transition-colors"
+              className="inline-flex items-center gap-1.5 h-9 sm:h-10 px-2 rounded-xl bg-[#24262A] hover:bg-[#2C2E32] border border-[#303238] text-[13px] font-semibold text-[#F5F6F8] transition-colors"
             >
               <FlagIcon code={user.language} className="w-4 h-4" />
-              <span className="uppercase">{user.language}</span>
-              <CaretDown strokeWidth={2.5} className="w-3.5 h-3.5 text-[#B4BAC6]" />
+              <span className="hidden min-[420px]:inline uppercase">{user.language}</span>
+              <CaretDown strokeWidth={2.5} className="hidden min-[420px]:block w-3.5 h-3.5 text-[#B4BAC6]" />
             </button>
             <button
               type="button"
               onClick={() => navigate('/login')}
-              className="h-9 sm:h-10 px-3.5 sm:px-4 rounded-xl bg-[#24262A] hover:bg-[#2C2E32] border border-[#303238] text-[14px] font-semibold text-[#F5F6F8] transition-colors whitespace-nowrap"
+              className="h-9 sm:h-10 px-2.5 sm:px-4 rounded-xl bg-[#24262A] hover:bg-[#2C2E32] border border-[#303238] text-[13px] sm:text-[14px] font-semibold text-[#F5F6F8] transition-colors whitespace-nowrap"
             >
               {t.header.login}
             </button>
             <button
               type="button"
               onClick={() => navigate('/register')}
-              className="h-9 sm:h-10 px-3.5 sm:px-4 rounded-xl bg-[#087BFF] hover:bg-[#006BE6] text-[14px] font-semibold text-white transition-colors whitespace-nowrap"
+              className="h-9 sm:h-10 px-2.5 sm:px-4 rounded-xl bg-[#087BFF] hover:bg-[#006BE6] text-[13px] sm:text-[14px] font-semibold text-white transition-colors whitespace-nowrap"
             >
               {t.header.register}
             </button>

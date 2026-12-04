@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { catalogView, defaultSettings, validatedSettings, visibleCatalog, withRivoSections } from './catalog.js';
 import launch from '../../api/games/launch.js';
+import wallet from '../../api/wallet/session.js';
 import { rivoPublicCatalog } from '../rivocode/client.js';
 import { requireUser } from './session.js';
 
@@ -70,5 +71,12 @@ test('removed CSA and invalid provider IDs cannot reach the launch providers', a
       'content-type': 'application/json' }, body: JSON.stringify({ gameId }) });
     assert.equal((await launch.fetch(request)).status, 404);
   }
+});
+
+test('the shared wallet route preserves its methods and dispatches the sandbox API', async () => {
+  const base = 'https://lotobet.test/api/wallet/session';
+  const post = url => new Request(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+  assert.equal((await wallet.fetch(post(base))).status, 405);
+  assert.equal((await wallet.fetch(post(base + '?scope=payments'))).status, 403);
 });
 
