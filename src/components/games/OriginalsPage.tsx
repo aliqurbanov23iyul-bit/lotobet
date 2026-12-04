@@ -58,7 +58,7 @@ export function OriginalsPage({ kind }: { kind: string }) {
     pending.current = true;
     if (action !== 'tick') { setBusy(true); setError(''); }
     try {
-      const result = await platformRequest<OriginalResponse>('/api/games/originals', 'POST', {
+      const result = await platformRequest<OriginalResponse>('/api/games/launch?mode=originals', 'POST', {
         action, kind, ...(previous && { id: previous.id, revision: previous.revision }), ...args,
       });
       setBalance(result.cents);

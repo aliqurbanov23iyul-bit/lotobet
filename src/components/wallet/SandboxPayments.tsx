@@ -8,6 +8,7 @@ const statuses = { pending: 'Gözləmədə', approved: 'Təsdiqlənib', rejected
 const money = (cents: number) => (Number(cents) / 100).toFixed(2) + ' ₼';
 const border = 'rounded-lg border border-current/20 px-3 py-2';
 const primary = 'rounded-lg bg-[#087BFF] px-4 py-2 font-semibold text-white disabled:opacity-50';
+const paymentPath = '/api/wallet/session?scope=payments';
 
 function toCents(value: string) {
   if (!/^\d{1,6}([.,]\d{1,2})?$/.test(value)) return null;
@@ -24,7 +25,7 @@ export function SandboxPayments({ kind, admin = false }: { kind?: Kind; admin?: 
   const attempt = useRef<{ id: string; cents: number } | null>(null);
   const load = useCallback(async (signal?: AbortSignal) => {
     const result = admin ? await platformRequest<Overview>('/api/admin/catalog?scope=payments', 'GET', undefined, signal)
-      : await platformRequest<Overview>('/api/wallet/payments', 'POST', { action: 'history' }, signal);
+      : await platformRequest<Overview>(paymentPath, 'POST', { action: 'history' }, signal);
     setData(result);
     setLimits({ minimum: (result.limits.minimum / 100).toFixed(2), maximum: (result.limits.maximum / 100).toFixed(2) });
   }, [admin]);
@@ -39,7 +40,7 @@ export function SandboxPayments({ kind, admin = false }: { kind?: Kind; admin?: 
     setBusy(true);
     setError('');
     try {
-      await platformRequest(admin ? '/api/admin/catalog' : '/api/wallet/payments', admin ? 'PUT' : 'POST', payload);
+      await platformRequest(admin ? '/api/admin/catalog' : paymentPath, admin ? 'PUT' : 'POST', payload);
       attempt.current = null;
       setAmount('');
       await load();
