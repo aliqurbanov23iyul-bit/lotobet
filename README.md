@@ -4,6 +4,8 @@ Azərbaycan dilində açılan oyun kataloqu və virtual mükafat platforması. B
 
 ## Lokal yoxlama
 
+Açıq mənbəli slot demoları APEXSLOTS tərəfindən yayımlanan rəsmi səhifələrdə açılır. Bu keçidlər LOTObet balansını daşımır. Kataloqda istifadə olunan dəyişdirilməmiş üzlüklər © 2026 [APEXSLOTS](https://apexslots.eu), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). LOTObet Originals üzlükləri bu layihə üçün hazırlanıb.
+
 Originals və ödəniş sandbox-u Neon-da ayrı virtual balanslardan və ayrı əməliyyat tarixçələrindən istifadə edir. Ödəniş sandbox-u üçün canlı PSP qoşulmayıb. Sınaq hadisələri 300 saniyə vaxt pəncərəsi və HMAC-SHA256 imzası ilə yoxlanılır. İmza Unix vaxtı, yeni sətir və dəqiq JSON sorğu baytları üzərindən hesablanır.
 
 Originals raundunda server toxumunun SHA-256 öhdəliyi mərcdən əvvəl göstərilir. Raundun UUID-si təkrarlanmayan identifikatordur. HMAC-SHA256 açarı server toxumudur. Mesaj raund ID-si, müştəri toxumu, seçim etiketi və sayğacdan ibarət JSON massividir. Qeyri-bərabər paylanmaya səbəb olan baytlar atılır. Plinko etiketləri pin:0–pin:7, Mines etiketləri mine:0–mine:2, Dino etiketləri dino:0–dino:11, Crash etiketləri crash:1–crash:12 olur.

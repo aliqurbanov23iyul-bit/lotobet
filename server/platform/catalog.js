@@ -1,8 +1,8 @@
 import { HttpError } from '../bigbang/http.js';
 import { readCatalog } from '../bigbang/provider.js';
 import { readGames } from '../csa/client.js';
-import { readRivoCatalog, rivoPublicCatalog } from '../rivocode/client.js';
 import { originalCatalog } from './originals.js';
+import { licensedDemoCatalog } from './licensed-demos.js';
 import { platformConfigured, platformDatabase } from './database.js';
 
 const providerSections = [
@@ -40,7 +40,7 @@ export function validatedSettings(value) {
   }
   const slug = (id) => typeof id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(id);
   const positiveId = (id) => Number.isSafeInteger(id) && id > 0;
-  const providerId = (id) => typeof id === 'string' && /^(?:csa|rivo|original)-[A-Za-z0-9_-]{1,80}$/.test(id);
+  const providerId = (id) => typeof id === 'string' && /^(?:csa|rivo|original|apex)-[A-Za-z0-9_-]{1,80}$/.test(id);
   if (value.source !== undefined && !['bigbang', 'csa', 'rivocode'].includes(value.source)) {
     throw new HttpError(400, 'invalid catalog provider');
   }
@@ -86,10 +86,10 @@ export async function readSettings() {
 }
 
 const cache = new Map();
-export function cachedCatalog(provider = 'rivocode') {
+export function cachedCatalog(provider = 'bigbang') {
   const cached = cache.get(provider);
   if (cached && cached.expiresAt > Date.now()) return cached.promise;
-  const read = provider === 'csa' ? readGames : provider === 'rivocode' ? readRivoCatalog : readCatalog;
+  const read = provider === 'csa' ? readGames : readCatalog;
   const promise = read().catch(error => {
     if (cache.get(provider)?.promise === promise) cache.delete(provider);
     throw error;
@@ -99,11 +99,11 @@ export function cachedCatalog(provider = 'rivocode') {
 }
 
 export async function readSiteCatalog(source) {
-  if (source === 'rivocode') return rivoPublicCatalog(await cachedCatalog('rivocode'));
   if (source === 'bigbang') return cachedCatalog('bigbang');
-  const [rivo, bigbang] = await Promise.allSettled([readSiteCatalog('rivocode'), readSiteCatalog('bigbang')]);
-  const available = [rivo, bigbang].filter(result => result.status === 'fulfilled').map(result => result.value);
-  available.push(originalCatalog);
+  if (source === 'originals') return { ...originalCatalog, mode: 'sandbox' };
+  if (source === 'licensed') return { ...licensedDemoCatalog, mode: 'sandbox' };
+  const bigbang = await cachedCatalog('bigbang').catch(() => null);
+  const available = [bigbang, originalCatalog, licensedDemoCatalog].filter(Boolean);
   const providers = new Map(available.flatMap(catalog => catalog.providers.map(provider => [provider.slug, provider])));
   return { games: available.flatMap(catalog => catalog.games), providers: [...providers.values()], mode: 'sandbox' };
 }
@@ -118,6 +118,10 @@ function gameKind(game) {
   return type;
 }
 
+function catalogLabel(value) {
+  return value.replace(/[™®]/g, '').normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
 function inProviderSection(section, game) {
   const normalize = value => value.toLowerCase().replace(/[-_]/g, '');
   const provider = normalize(game.provider);
@@ -128,16 +132,17 @@ function inProviderSection(section, game) {
   return false;
 }
 
-export function withRivoSections(settings, catalog) {
-  const sections = settings.sections.filter(section => section.id !== 'pragmatic');
+export function withCatalogSections(settings, catalog) {
+  const sections = settings.sections.filter(section => section.id !== 'pragmatic' && !section.id.startsWith('rivo-'));
   const pragmatic = settings.sections.find(section => section.id === 'pragmatic') ?? defaultSettings.sections[0];
   sections.unshift({ ...pragmatic, providers: [...new Set([...pragmatic.providers, ...defaultSettings.sections[0].providers])] });
-  const types = [['originals', 'LOTObet Originals'], ['slots', 'Slotlar'], ['live', 'Live Casino'],
-    ['roulette', 'Rulet'], ['blackjack', 'Blackjack']];
+  const types = [['originals', 'LOTObet Originals'], ['crash', 'Crash oyunları'], ['slots', 'Slotlar'], ['live', 'Live Casino'],
+    ['roulette', 'Rulet'], ['blackjack', 'Blackjack'], ['licensed-slots', 'Açıq mənbəli slot demoları']];
   for (const [id, title] of types) {
     if (sections.length < 30 && !sections.some(section => section.id === id) && catalog.games.some(game =>
       gameKind(game) === id || (id === 'live' && /^live/i.test(game.gameType ?? '')) ||
-      (id === 'originals' && game.provider === 'lotobet-originals'))) {
+      (id === 'originals' && game.provider === 'lotobet-originals') ||
+      (id === 'licensed-slots' && game.provider === 'apexslots-demos'))) {
       sections.splice(Math.max(1, sections.findIndex(section => section.id === 'all')), 0,
         { id, title, providers: [], gameIds: [], limit: 12 });
     }
@@ -146,9 +151,9 @@ export function withRivoSections(settings, catalog) {
   const extras = [];
   for (const provider of catalog.providers) {
     if (sections.length + extras.length >= 30) break;
-    if (provider.slug === 'lotobet-originals') continue;
+    if (['lotobet-originals', 'apexslots-demos'].includes(provider.slug)) continue;
     if (sections.some(section => inProviderSection(section, { provider: provider.slug }))) continue;
-    const id = 'rivo-' + provider.slug.slice(0, 59);
+    const id = 'studio-' + provider.slug.slice(0, 57);
     if (sections.some(section => section.id === id) || extras.some(section => section.id === id)) continue;
     extras.push({ id, title: provider.name.slice(0, 70), providers: [provider.slug], gameIds: [], limit: 8 });
   }
@@ -161,10 +166,17 @@ export function visibleCatalog(catalog, settings) {
   const games = catalog.games.filter(g => !disabled.has(g.provider) && !settings.gameOverrides[g.id]?.hidden)
     .map(g => {
       const rule = settings.gameOverrides[g.id] ?? {};
-      return { ...g, thumbnail: String(g.id).startsWith('rivo-') ? g.thumbnail : rule.cover || g.thumbnail, featured: rule.featured === true,
+      return { ...g, thumbnail: g.demoUrl ? g.thumbnail : rule.cover || g.thumbnail, featured: rule.featured === true,
         unavailable: g.unavailable === true || (rule.unavailable ?? failedLaunches.has(g.id)) };
     });
-  return { ...catalog, games, providers: catalog.providers.filter(p => !disabled.has(p.slug)) };
+  const unique = new Map();
+  for (const game of games) {
+    const key = JSON.stringify([catalogLabel(game.provider), catalogLabel(game.title), gameKind(game)]);
+    const existing = unique.get(key);
+    if (!existing || (existing.unavailable && !game.unavailable) ||
+      (Boolean(existing.unavailable) === Boolean(game.unavailable) && !existing.thumbnail && game.thumbnail)) unique.set(key, game);
+  }
+  return { ...catalog, games: [...unique.values()], providers: catalog.providers.filter(p => !disabled.has(p.slug)) };
 }
 
 function titleRank(game) {
@@ -184,6 +196,7 @@ export function sectionGames(section, games) {
     if (section.id === 'new') return game.isNew === true;
     if (section.id === 'crash') return game.gameType === 'crash';
     if (section.id === 'originals') return game.provider === 'lotobet-originals';
+    if (section.id === 'licensed-slots') return game.provider === 'apexslots-demos';
     if (section.id === 'live') return /^live/i.test(game.gameType ?? '');
     if (['slots', 'roulette', 'blackjack'].includes(section.id)) return gameKind(game) === section.id;
     return inProviderSection(section, game);
@@ -218,7 +231,7 @@ export function catalogView(catalog, settings, query) {
   const all = settings.sections.find(s => s.id === 'all');
   const pins = new Map((all?.gameIds ?? []).map((id, index) => [id, index]));
   const games = clean.games.map(g => ({ ...g, isPopular: popular.has(g.id) }));
-  if (query.get('source') === 'rivocode' || games.some(g => String(g.id).startsWith('rivo-'))) {
+  if (games.length) {
     const pragmatic = new Set(clean.providers.filter(p => /pragmatic/i.test(p.name)).map(p => p.slug));
     games.sort((a, b) => ((pins.get(a.id) ?? Infinity) - (pins.get(b.id) ?? Infinity)) ||
       (Number(pragmatic.has(b.provider)) - Number(pragmatic.has(a.provider))) ||

@@ -6,7 +6,7 @@ interface CatalogResponse {
   title?: string;
   nextOffset?: number | null;
   providers: Array<{ slug: string; name: string; logo: string | null }>;
-  games: Array<{ id: number | string; title: string; provider: string; name?: string; thumbnail: string | null; gameType: string | null; isNew?: boolean; isPopular?: boolean; unavailable?: boolean; mobileSupported?: boolean }>;
+  games: Array<{ id: number | string; title: string; provider: string; name?: string; thumbnail: string | null; gameType: string | null; isNew?: boolean; isPopular?: boolean; unavailable?: boolean; mobileSupported?: boolean; demoUrl?: string }>;
 }
 
 export async function fetchProviderCatalog(signal: AbortSignal, query: string) {
@@ -39,7 +39,7 @@ export async function fetchProviderCatalog(signal: AbortSignal, query: string) {
     mobileSupported: game.mobileSupported ?? true,
     desktopSupported: true,
     launchType: GameLaunchType.EXTERNAL_SANDBOX,
-    launchUrl: null,
+    launchUrl: game.demoUrl && /^https:\/\/apexslots\.eu\/games\/[a-z0-9-]+\/$/.test(game.demoUrl) ? game.demoUrl : null,
     enabled: true,
     providerGameId: game.id,
     sandboxUnavailable: game.unavailable,

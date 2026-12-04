@@ -30,7 +30,6 @@ export const CatalogAdminPage: React.FC = () => {
   const [page, setPage] = useState(1);
   const [notice, setNotice] = useState('');
   const [saving, setSaving] = useState(false);
-  const [rivo, setRivo] = useState<{ games: number; providers: number; demoGames: number; imageUrls: number; publishedImages: number } | null>();
   const dragSection = useRef<string | null>(null);
   const dragGame = useRef<number | string | null>(null);
   const [filter, setFilter] = useState<'all' | 'featured' | 'hidden' | 'unavailable'>('all');
@@ -43,8 +42,6 @@ export const CatalogAdminPage: React.FC = () => {
       setData(result);
       setDraft(result.settings);
       setSectionId(result.settings.sections[0]?.id ?? '');
-      platformRequest<NonNullable<typeof rivo>>('/api/games/catalog?scope=status&source=rivocode', 'GET', undefined, controller.signal)
-        .then(setRivo).catch(() => { if (!controller.signal.aborted) setRivo(null); });
     }).catch(() => {
       if (!controller.signal.aborted) setNotice('İdarəetmə xidməti əlçatan deyil. Database bağlantısını və admin icazəsini yoxla.');
     });
@@ -139,10 +136,6 @@ export const CatalogAdminPage: React.FC = () => {
         </nav>
         {(tab === 'users' || tab === 'site') && <OperationsPanel tab={tab} />}
         {tab === 'payments' && <div className={PANEL}><SandboxPayments admin /></div>}
-        {draft && tab === 'games' && <section className={PANEL + ' space-y-2'}>
-          <p className="text-sm text-[#A0A6B2]">{rivo ? `RivoCode · ${rivo.providers} provayder · ${rivo.games} oyun · ${rivo.demoGames} açıq demo` : 'RivoCode bağlantısı təsdiqlənməyib.'}</p>
-          {rivo && <p className="text-sm text-[#A0A6B2]">Yayım icazəsi konfiqurasiya edilmiş şəkillər {rivo.publishedImages} / {rivo.imageUrls}</p>}
-        </section>}
         {notice && <p role="status" className={PANEL}>{notice}</p>}
         {!draft && !notice && <p role="status">Kataloq yüklənir…</p>}
         <fieldset disabled={saving} className="min-w-0">

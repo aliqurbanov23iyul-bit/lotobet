@@ -82,17 +82,17 @@ export const GameCoverArt: React.FC<GameCoverArtProps> = ({
   provider,
   coverImage,
 }) => {
+  if (coverImage) {
+    return (
+      <SafeImage key={coverImage} src={coverImage} alt={title} className="w-full h-full object-cover" />
+    );
+  }
   if (provider === 'LOTObet Originals') {
     const icons = { Crash: Rocket, Plinko: CircleDot, Mines: Gem, Dino: Route };
     const Icon = icons[title as keyof typeof icons] ?? CircleDot;
     return <div className="grid h-full w-full place-items-center bg-gradient-to-br from-[#1D3F72] to-[#111B2C] px-2 text-center">
       <div><Icon className="mx-auto mb-3 size-10 text-[#75C5FF]" aria-hidden="true" /><strong>{title}</strong></div>
     </div>;
-  }
-  if (coverImage) {
-    return (
-      <SafeImage key={coverImage} src={coverImage} alt={title} className="w-full h-full object-cover" />
-    );
   }
 
   const palette = THEME_PALETTES[theme];

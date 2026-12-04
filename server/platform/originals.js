@@ -9,7 +9,7 @@ export const originalGames = Object.keys(titles);
 export const originalCatalog = {
   providers: [{ slug: 'lotobet-originals', name: 'LOTObet Originals' }],
   games: originalGames.map(kind => ({ id: 'original-' + kind, title: titles[kind], provider: 'lotobet-originals',
-    gameType: kind, thumbnail: null, mobileSupported: true })),
+    gameType: kind, thumbnail: '/assets/original-covers/' + kind + '.jpg', mobileSupported: true })),
 };
 
 export function makeRound(kind) {

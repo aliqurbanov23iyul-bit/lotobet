@@ -69,7 +69,7 @@ const AppRouterContent: React.FC = () => {
     if (currentPath === '/' || currentPath === '/profile') {
       return <HomePage />;
     }
-    if (currentPath === '/games' || currentPath === '/games/rivocode' || currentPath.startsWith('/games/section/')) {
+    if (currentPath === '/games' || currentPath.startsWith('/games/section/')) {
       return <GamesCatalogPage initialCategory={GameCategory.ALL} />;
     }
     if (currentPath === '/games/slots') {
@@ -115,6 +115,24 @@ const AppRouterContent: React.FC = () => {
             </button>
           </div>
         );
+      }
+      if (found.id.startsWith('apex-') && found.launchUrl && !found.sandboxUnavailable) {
+        return <section className="mx-auto grid max-w-3xl gap-6 rounded-2xl border border-[#303238] bg-[#1C1D20] p-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] sm:p-7">
+          <img src={found.coverImage} alt={found.title} className="mx-auto max-h-80 w-full max-w-60 rounded-xl object-cover" />
+          <div className="space-y-4 self-center">
+            <h1 className="text-2xl font-bold">{found.title}</h1>
+            <p className="text-sm text-[#B4BAC6]">APEXSLOTS · Pulsuz demo</p>
+            <a href={found.launchUrl} target="_blank" rel="noopener noreferrer"
+              className="inline-flex min-h-11 items-center rounded-xl bg-[#087BFF] px-4 py-2 text-sm font-semibold">
+              Rəsmi demonu yeni tabda aç
+            </a>
+            <p className="text-xs leading-relaxed text-[#B4BAC6]">
+              Üzlük <a className="underline" href="https://apexslots.eu">APEXSLOTS</a>, © 2026, dəyişdirilməyib.{' '}
+              <a className="underline" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
+            </p>
+            <button type="button" className="text-sm text-[#8FC3FF]" onClick={() => navigate('/games/section/licensed-slots')}>Slot demolarına qayıt</button>
+          </div>
+        </section>;
       }
       return <GameContainer key={found.id} game={found} onBack={() => navigate('/games')} />;
     }

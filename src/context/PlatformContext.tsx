@@ -172,11 +172,10 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [homeSections, setHomeSections] = useState<HomeSection[]>([]);
   const [catalogTitle, setCatalogTitle] = useState('');
   const catalogQuery = currentPath === '/' || currentPath === '/profile' ? '?scope=home'
-    : currentPath === '/games/rivocode' ? '?source=rivocode'
     : currentPath.startsWith('/games/section/') ? '?section=' + encodeURIComponent(currentPath.slice('/games/section/'.length))
     : currentPath.startsWith('/game/bigbang-') ? '?game=' + encodeURIComponent(currentPath.slice('/game/bigbang-'.length))
     : currentPath.startsWith('/game/csa-') ? '?game=' + encodeURIComponent(currentPath.slice('/game/'.length))
-    : currentPath.startsWith('/game/rivo-') ? '?game=' + encodeURIComponent(currentPath.slice('/game/'.length))
+    : currentPath.startsWith('/game/apex-') ? '?game=' + encodeURIComponent(currentPath.slice('/game/'.length))
     : currentPath.startsWith('/game/original-') ? '?game=' + encodeURIComponent(currentPath.slice('/game/'.length))
     : currentPath === '/games' || currentPath.startsWith('/games/') || currentPath === '/favorites' || currentPath === '/recently-played' ? '' : null;
 

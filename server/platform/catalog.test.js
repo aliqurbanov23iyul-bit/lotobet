@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { catalogView, defaultSettings, validatedSettings, visibleCatalog, withRivoSections } from './catalog.js';
+import { catalogView, defaultSettings, readSiteCatalog, validatedSettings, visibleCatalog, withCatalogSections } from './catalog.js';
 import launch from '../../api/games/launch.js';
 import wallet from '../../api/wallet/session.js';
-import { rivoPublicCatalog } from '../rivocode/client.js';
+import publicCatalog from '../../api/games/catalog.js';
 import { requireUser } from './session.js';
 
 const games = [
@@ -53,15 +53,23 @@ test('administrator verification uses protected metadata and requires a confirme
   assert.equal((await requireUser(request, auth({ ...verified, app_metadata: { lotobet_role: 'admin' } }), true)).id, 'account');
 });
 
-test('RivoCode home puts Pragmatic first and publishes only approved original covers', () => {
-  const game = { id: 'rivo-spin', title: 'Gates of Olympus', provider: 'pragmaticplay', thumbnail: 'https://assets.example/original.webp' };
-  const catalog = { games: [game], providers: [{ slug: game.provider, name: 'Pragmatic Play' }] };
-  const saved = { ...defaultSettings, source: 'bigbang', sections: [...defaultSettings.sections].reverse(),
-    gameOverrides: { [game.id]: { cover: 'https://assets.example/override.webp' } } };
-  const view = env => catalogView(rivoPublicCatalog(catalog, env), withRivoSections(saved, catalog), new URLSearchParams('scope=home'));
-  assert.equal(view({}).sections[0].id, 'pragmatic');
-  assert.equal(view({}).games[0].thumbnail, null);
-  assert.equal(view({ RIVOCODE_PUBLIC_IMAGES_APPROVED: 'true' }).games[0].thumbnail, game.thumbnail);
+test('the catalog deduplicates the same studio title but retains different editions and studios', () => {
+  const game = { id: 214776, title: 'Gates of Olympus', provider: 'pragmaticplay', gameType: 'slots' };
+  const data = { games: [game, { ...game, id: 123, title: 'Gates of Olympus™', thumbnail: 'https://assets.example/cover.webp' },
+    { ...game, id: 456, title: 'Gates of Olympus 1000' }, { ...game, id: 789, provider: 'another' }], providers: [] };
+  const view = visibleCatalog(data, defaultSettings);
+  assert.deepEqual(view.games.map(item => item.id), [123,456,789]);
+});
+
+test('licensed publisher demos remain distinct from LOTObet Originals and use attributed covers', async () => {
+  const [originals, licensed] = await Promise.all([readSiteCatalog('originals'), readSiteCatalog('licensed')]);
+  assert.equal(originals.games.length, 4);
+  assert.equal(licensed.games.length, 12);
+  assert.ok(licensed.games.every(game => game.thumbnail.startsWith('/assets/licensed-demo-covers/') && new URL(game.demoUrl).host === 'apexslots.eu'));
+  const inventory = { games: [...originals.games,...licensed.games], providers: [...originals.providers,...licensed.providers] };
+  const settings = withCatalogSections(defaultSettings, inventory);
+  assert.equal(catalogView(inventory, settings, new URLSearchParams('section=originals')).games.length, 4);
+  assert.equal(catalogView(inventory, settings, new URLSearchParams('section=licensed-slots')).games.length, 12);
 });
 
 test('removed CSA and invalid provider IDs cannot reach the launch providers', async () => {
@@ -71,6 +79,16 @@ test('removed CSA and invalid provider IDs cannot reach the launch providers', a
       'content-type': 'application/json' }, body: JSON.stringify({ gameId }) });
     assert.equal((await launch.fetch(request)).status, 404);
   }
+});
+
+test('retired RivoCode catalog, details and launch return Gone before contacting a provider', async () => {
+  const url = 'https://lotobet.test/api/games/catalog';
+  for (const query of ['source=rivocode', 'game=rivo-former', 'section=rivo-former']) {
+    assert.equal((await publicCatalog.fetch(new Request(url + '?' + query))).status, 410);
+  }
+  const request = new Request('https://lotobet.test/api/games/launch', { method: 'POST',
+    headers: { origin: 'https://lotobet.test', 'content-type': 'application/json' }, body: '{"gameId":"rivo-former"}' });
+  assert.equal((await launch.fetch(request)).status, 410);
 });
 
 test('the shared wallet route preserves its methods and dispatches the sandbox API', async () => {

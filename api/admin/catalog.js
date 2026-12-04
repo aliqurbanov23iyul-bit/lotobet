@@ -1,5 +1,5 @@
 import { HttpError, readJson, requireSameOrigin, response, route } from '../../server/bigbang/http.js';
-import { defaultSettings, paginateCsaCatalog, readSettings, readSiteCatalog, validatedSettings, visibleCatalog, withRivoSections } from '../../server/platform/catalog.js';
+import { defaultSettings, paginateCsaCatalog, readSettings, readSiteCatalog, validatedSettings, visibleCatalog, withCatalogSections } from '../../server/platform/catalog.js';
 import { platformDatabase } from '../../server/platform/database.js';
 import { requireUser } from '../../server/platform/session.js';
 import { adminChange } from '../../server/platform/admin.js';
@@ -19,7 +19,7 @@ const get = route('GET', async (request) => {
   }
   const [settings, catalog] = await Promise.all([readSettings(), readSiteCatalog()]);
   const view = visibleCatalog(catalog, defaultSettings);
-  return response({ settings: withRivoSections(settings, catalog),
+  return response({ settings: withCatalogSections(settings, catalog),
     catalog: paginateCsaCatalog(view, query) });
 });
 const put = route('PUT', async (request) => {

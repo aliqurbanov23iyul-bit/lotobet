@@ -16,7 +16,7 @@ export const GamesCatalogPage: React.FC<GamesCatalogPageProps> = ({
   initialCategory = GameCategory.ALL,
 }) => {
   const { games, catalogTitle, catalogStatus, favoriteIds, recentlyPlayedIds, t, currentPath } = usePlatform();
-  const mainCatalog = currentPath === '/games' || currentPath === '/games/rivocode';
+  const mainCatalog = currentPath === '/games';
   const [kind, setKind] = useState('all');
 
   const [query, setQuery] = useState('');
@@ -72,6 +72,7 @@ export const GamesCatalogPage: React.FC<GamesCatalogPageProps> = ({
       base = base.filter(game => {
         const type = game.tags[2].toLowerCase();
         if (kind === 'originals') return game.id.startsWith('original-');
+        if (kind === 'licensed') return game.id.startsWith('apex-');
         if (kind === 'roulette') return type === kind || /\b(roulette|rulet)\b/i.test(game.title);
         if (kind === 'blackjack') return type === kind || /\bblack[ -]?jack\b/i.test(game.title);
         if (kind === 'other') return !/^(?:slots?|live(?:[_ -]casino)?|crash|roulette|blackjack)$/.test(type);
@@ -130,7 +131,8 @@ export const GamesCatalogPage: React.FC<GamesCatalogPageProps> = ({
       {mainCatalog && <div className="flex flex-wrap items-center gap-3">
         <CustomSelect options={[{ value: 'all', label: 'Bütün kateqoriyalar' }, { value: 'slots', label: 'Slot' },
           { value: 'live', label: 'Live Casino' }, { value: 'crash', label: 'Crash' }, { value: 'roulette', label: 'Rulet' },
-          { value: 'blackjack', label: 'Blackjack' }, { value: 'originals', label: 'LOTObet Originals' }, { value: 'other', label: 'Digər oyunlar' }]}
+          { value: 'blackjack', label: 'Blackjack' }, { value: 'originals', label: 'LOTObet Originals' },
+          { value: 'licensed', label: 'Açıq mənbəli slot demoları' }, { value: 'other', label: 'Digər oyunlar' }]}
           value={kind} onChange={setKind} ariaLabel="Oyun kateqoriyası" />
       </div>}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
@@ -196,6 +198,10 @@ export const GamesCatalogPage: React.FC<GamesCatalogPageProps> = ({
         </div>
       </div>
 
+      {currentPath === '/games/section/licensed-slots' && <p className="text-sm text-[#B4BAC6]">
+        Üzlüklər <a className="underline" href="https://apexslots.eu">APEXSLOTS</a> tərəfindən hazırlanıb. © 2026.{' '}
+        <a className="underline" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Üzlüklər dəyişdirilməyib.
+      </p>}
       <GameGrid
         games={visibleGames}
         loading={isSearching || catalogStatus === 'loading'}
