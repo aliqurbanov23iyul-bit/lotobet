@@ -39,18 +39,28 @@ export function rivoImagesApproved(env = process.env) {
   return env.RIVOCODE_PUBLIC_IMAGES_APPROVED === 'true';
 }
 
+function gameSlugs(value = '') {
+  return new Set(value.split(',').map(slug => slug.trim()).filter(slug => slugPattern.test(slug)));
+}
+
+export function rivoDemoHosts(env = process.env) {
+  return new Set((env.RIVOCODE_DEMO_HOST ?? '').split(',').map(host => host.trim().toLowerCase())
+    .filter(host => /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z](?:[a-z0-9-]*[a-z0-9])?$/.test(host)));
+}
+
 export function verifiedRivoGame(id, env = process.env) {
-  return (env.RIVOCODE_VERIFIED_DEMO_SLUGS ?? '').split(',').some(slug =>
-    slugPattern.test(slug.trim()) && id === 'rivo-' + slug.trim());
+  return id.startsWith('rivo-') && gameSlugs(env.RIVOCODE_VERIFIED_DEMO_SLUGS).has(id.slice(5));
 }
 
 export function rivoPublicCatalog(catalog, env = process.env) {
-  const demosApproved = rivoDemoApproved(env);
-  const imagesApproved = rivoImagesApproved(env);
+  const demosApproved = rivoDemoApproved(env) && rivoDemoHosts(env).size > 0;
+  const allImagesApproved = rivoImagesApproved(env);
+  const approvedImages = gameSlugs(env.RIVOCODE_APPROVED_IMAGE_SLUGS);
+  const verifiedDemos = gameSlugs(env.RIVOCODE_VERIFIED_DEMO_SLUGS);
   return { ...catalog, games: catalog.games.map(game => ({
     ...game,
-    thumbnail: imagesApproved ? game.thumbnail : null,
-    unavailable: !demosApproved || game.unavailable === true || !verifiedRivoGame(game.id, env),
+    thumbnail: allImagesApproved || approvedImages.has(game.id.slice(5)) ? game.thumbnail : null,
+    unavailable: !demosApproved || game.unavailable === true || !verifiedDemos.has(game.id.slice(5)),
   })) };
 }
 
@@ -58,7 +68,7 @@ export function rivoWalletTestEnabled(env = process.env) {
   return env.RIVOCODE_WALLET_TEST_ENABLED === 'true';
 }
 
-export function rivoClient(config = rivoConfig(), send = fetch) {
+export function rivoClient(config = rivoConfig(), send = fetch, env = process.env) {
   async function get(path, query = {}, signed = true) {
     const url = new URL(config.base + path);
     url.search = new URLSearchParams(query).toString();
@@ -81,10 +91,11 @@ export function rivoClient(config = rivoConfig(), send = fetch) {
     wallet: () => get('/v1/merchant/wallet'),
     async demo(slug, language) {
       if (!slugPattern.test(slug)) throw new HttpError(400, 'invalid RivoCode game');
+      const allowedHosts = rivoDemoHosts(env);
+      if (!allowedHosts.size) throw new HttpError(503, 'RivoCode demo host unconfigured');
       const result = await get('/v1/native/' + slug + '/launch-demo', { lang: language }, false);
       const url = cleanUrl(result.url);
-      const allowedHost = process.env.RIVOCODE_DEMO_HOST;
-      if (!url || !(url.hostname.endsWith('.rivocode.com') || url.hostname === allowedHost)) {
+      if (!url || !allowedHosts.has(url.hostname)) {
         throw new HttpError(502, 'RivoCode demo host unverified');
       }
       const currency = url.searchParams.get('cur');
@@ -120,7 +131,7 @@ export async function readRivoCatalog(client = rivoClient()) {
       providers.set(provider.slug, provider);
       const id = 'rivo-' + item.slug;
       games.set(id, { id, title: item.name, provider: provider.slug, gameType: item.type ?? null,
-        thumbnail: cleanUrl(item.image_portrait ?? item.image)?.href ?? null,
+        thumbnail: (cleanUrl(item.image_portrait) ?? cleanUrl(item.image) ?? cleanUrl(item.image_landscape))?.href ?? null,
         mobileSupported: item.is_mobile === 1, unavailable: item.type === 'live' });
     }
   }

@@ -1,7 +1,7 @@
 import { route, response } from '../../server/bigbang/http.js';
 import { cachedCatalog, catalogView, paginateCsaCatalog, readSettings, withRivoSections } from '../../server/platform/catalog.js';
 import { platformConfigured, platformDatabase } from '../../server/platform/database.js';
-import { rivoClient, rivoDemoApproved, rivoImagesApproved, rivoPublicCatalog, rivoWalletTestEnabled } from '../../server/rivocode/client.js';
+import { rivoClient, rivoDemoApproved, rivoDemoHosts, rivoImagesApproved, rivoPublicCatalog, rivoWalletTestEnabled } from '../../server/rivocode/client.js';
 
 export default route('GET', async (request) => {
   const query = new URL(request.url).searchParams;
@@ -25,9 +25,13 @@ export default route('GET', async (request) => {
         return row?.ready === true;
       }).catch(() => false),
     ]);
+    const publicCatalog = rivoPublicCatalog(catalog);
     return response({ games: catalog.games.length, providers: catalog.providers.length,
       aznListed: Array.isArray(wallet?.clone) ? wallet.clone.some(item => item.currency === 'AZN') : null,
-      demoGames: rivoPublicCatalog(catalog).games.filter(game => !game.unavailable).length,
+      demoGames: publicCatalog.games.filter(game => !game.unavailable).length,
+      demoHostConfigured: rivoDemoHosts().size > 0,
+      imageUrls: catalog.games.filter(game => game.thumbnail).length,
+      publishedImages: publicCatalog.games.filter(game => game.thumbnail).length,
       walletTestEnabled: rivoWalletTestEnabled(), walletDatabaseReady: database,
       publicDemoApproved: rivoDemoApproved(), publicImagesApproved: rivoImagesApproved() }, 200,
     { 'Vercel-CDN-Cache-Control': 'public, s-maxage=180' });

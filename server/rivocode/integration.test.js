@@ -18,7 +18,8 @@ test('RivoCode signs parsed values in byte order and pages only genuine catalog 
       visited.push(page);
       return { _meta: { pageCount: 2 }, items: [
         { uuid: 'clone-g' + page, slug: 'g' + page, name: 'Fixture ' + page, provider: 'Pragmatic Play',
-          image: 'https://assets.rivocode.com/fixture.webp', type: 'slots' },
+          image_portrait: page === 1 ? 'javascript:invalid' : '', image: page === 1 ? 'https://assets.rivocode.com/fixture.webp' : '',
+          image_landscape: 'https://assets.rivocode.com/landscape.webp', type: 'slots' },
         { uuid: 'invalid', name: 'Invalid' },
       ] };
     },
@@ -26,6 +27,9 @@ test('RivoCode signs parsed values in byte order and pages only genuine catalog 
   assert.deepEqual(visited, [1, 2]);
   assert.deepEqual(catalog.games.map(game => game.id), ['rivo-g1', 'rivo-g2']);
   assert.equal(catalog.providers[0].slug, 'pragmatic');
+  assert.deepEqual(catalog.games.map(game => game.thumbnail), [
+    'https://assets.rivocode.com/fixture.webp', 'https://assets.rivocode.com/landscape.webp',
+  ]);
 });
 
 test('RivoCode only calls the free demo route and sends no balance or signed secret', async () => {
@@ -34,8 +38,14 @@ test('RivoCode only calls the free demo route and sends no balance or signed sec
     assert.equal(url.search, '?lang=en');
     assert.equal(init.headers['X-Sign'], undefined);
     return Response.json({ url: 'https://play.rivocode.com/demo/g123' });
-  });
+  }, { RIVOCODE_DEMO_HOST: 'another.example, play.rivocode.com' });
   assert.equal((await client.demo('g123', 'en')).mode, 'sandbox-demo');
+});
+
+test('RivoCode refuses demo URLs outside the confirmed hostnames', async () => {
+  const send = async () => Response.json({ url: 'https://other.rivocode.com/demo/game' });
+  await assert.rejects(rivoClient(config, send, {}).demo('game', 'en'), { status: 503 });
+  await assert.rejects(rivoClient(config, send, { RIVOCODE_DEMO_HOST: 'play.rivocode.com' }).demo('game', 'en'), { status: 502 });
 });
 
 test('wallet accepts signed form fields and rejects ambiguous or tampered callbacks', async () => {
@@ -62,15 +72,18 @@ test('wallet accepts signed form fields and rejects ambiguous or tampered callba
 });
 
 test('RivoCode only advertises approved and explicitly verified demos', () => {
-  const catalog = { games: [{ id: 'rivo-spin', thumbnail: 'https://example.com/cover.jpg' }, { id: 'rivo-live', unavailable: true }], providers: [] };
+  const catalog = { games: [{ id: 'rivo-spin', thumbnail: 'https://example.com/cover.jpg' },
+    { id: 'rivo-live', thumbnail: 'https://example.com/live.jpg', unavailable: true }], providers: [] };
   assert.equal(rivoPublicCatalog(catalog, {}).games[0].thumbnail, null);
   assert.ok(rivoPublicCatalog(catalog, {}).games.every(game => game.unavailable));
   const env = { RIVOCODE_PUBLIC_DEMO_APPROVED: 'true', RIVOCODE_VERIFIED_DEMO_SLUGS: 'spin,live' };
-  const [demo] = rivoPublicCatalog(catalog, env).games;
+  assert.equal(rivoPublicCatalog(catalog, env).games[0].unavailable, true);
+  const [demo, live] = rivoPublicCatalog(catalog, { ...env, RIVOCODE_DEMO_HOST: 'play.rivocode.com' }).games;
   assert.equal(demo.unavailable, false);
   assert.equal(demo.thumbnail, null);
-  assert.equal(rivoPublicCatalog(catalog, env).games[1].unavailable, true);
-  const [imageOnly] = rivoPublicCatalog(catalog, { RIVOCODE_PUBLIC_IMAGES_APPROVED: 'true' }).games;
+  assert.equal(live.unavailable, true);
+  const [imageOnly, unapproved] = rivoPublicCatalog(catalog, { RIVOCODE_APPROVED_IMAGE_SLUGS: 'spin' }).games;
   assert.equal(imageOnly.thumbnail, catalog.games[0].thumbnail);
   assert.equal(imageOnly.unavailable, true);
+  assert.equal(unapproved.thumbnail, null);
 });

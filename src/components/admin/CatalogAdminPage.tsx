@@ -29,7 +29,7 @@ export const CatalogAdminPage: React.FC = () => {
   const [page, setPage] = useState(1);
   const [notice, setNotice] = useState('');
   const [saving, setSaving] = useState(false);
-  const [rivo, setRivo] = useState<{ games: number; providers: number; demoGames: number; publicImagesApproved: boolean } | null>();
+  const [rivo, setRivo] = useState<{ games: number; providers: number; demoGames: number; imageUrls: number; publishedImages: number } | null>();
   const dragSection = useRef<string | null>(null);
   const dragGame = useRef<number | string | null>(null);
   const [filter, setFilter] = useState<'all' | 'featured' | 'hidden' | 'unavailable'>('all');
@@ -138,7 +138,7 @@ export const CatalogAdminPage: React.FC = () => {
         {(tab === 'users' || tab === 'site') && <OperationsPanel tab={tab} />}
         {draft && tab === 'games' && <section className={PANEL + ' space-y-2'}>
           <p className="text-sm text-[#A0A6B2]">{rivo ? `RivoCode · ${rivo.providers} provayder · ${rivo.games} oyun · ${rivo.demoGames} açıq demo` : 'RivoCode bağlantısı təsdiqlənməyib.'}</p>
-          {rivo?.publicImagesApproved === false && <p className="text-sm text-[#A0A6B2]">Oyun şəkilləri üçün yayım icazəsi gözlənilir.</p>}
+          {rivo && <p className="text-sm text-[#A0A6B2]">Yayım icazəsi konfiqurasiya edilmiş şəkillər {rivo.publishedImages} / {rivo.imageUrls}</p>}
         </section>}
         {notice && <p role="status" className={PANEL}>{notice}</p>}
         {!draft && !notice && <p role="status">Kataloq yüklənir…</p>}

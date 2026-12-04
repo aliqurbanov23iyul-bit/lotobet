@@ -1,13 +1,13 @@
 import { HttpError, readJson, requireSameOrigin, response, route } from '../../server/bigbang/http.js';
 import { cachedCatalog, readSettings, visibleCatalog } from '../../server/platform/catalog.js';
-import { rivoClient, rivoDemoApproved, verifiedRivoGame } from '../../server/rivocode/client.js';
+import { rivoClient, rivoDemoApproved, rivoDemoHosts, verifiedRivoGame } from '../../server/rivocode/client.js';
 
 export default route('POST', async request => {
   requireSameOrigin(request);
   const { payload } = await readJson(request);
   const { gameId } = payload;
   if (typeof gameId !== 'string' || !/^rivo-[A-Za-z0-9_-]{1,80}$/.test(gameId) ||
-    !rivoDemoApproved() || !verifiedRivoGame(gameId)) {
+    !rivoDemoApproved() || !rivoDemoHosts().size || !verifiedRivoGame(gameId)) {
     throw new HttpError(404, 'RivoCode demo unavailable');
   }
   const [incoming, settings] = await Promise.all([cachedCatalog(), readSettings()]);
