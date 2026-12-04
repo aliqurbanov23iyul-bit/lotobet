@@ -68,7 +68,7 @@ const AppRouterContent: React.FC = () => {
     if (currentPath === '/' || currentPath === '/profile') {
       return <HomePage />;
     }
-    if (currentPath === '/games' || currentPath.startsWith('/games/section/')) {
+    if (currentPath === '/games' || currentPath === '/games/rivocode' || currentPath.startsWith('/games/section/')) {
       return <GamesCatalogPage initialCategory={GameCategory.ALL} />;
     }
     if (currentPath === '/games/slots') {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import test from 'node:test';
-import { readRivoCatalog, rivoClient, signedHeaders } from './client.js';
+import { readRivoCatalog, rivoClient, rivoPublicCatalog, signedHeaders } from './client.js';
 import { rivoWallet } from './wallet.js';
 
 const config = { merchant: 'CLN_TEST', secret: 'fixture-test-secret', base: 'https://api.rivocode.com/clone' };
@@ -59,4 +59,13 @@ test('wallet accepts signed form fields and rejects ambiguous or tampered callba
   assert.equal((await wallet.fetch(request(form.replace('2.5', '25')))).status, 401);
   assert.equal((await wallet.fetch(request(form, Date.now() - 301_000))).status, 401);
   assert.equal(writes, 1);
+});
+
+test('RivoCode only advertises approved and explicitly verified demos', () => {
+  const catalog = { games: [{ id: 'rivo-spin', thumbnail: 'https://example.com/cover.jpg' }, { id: 'rivo-live', unavailable: true }], providers: [] };
+  assert.equal(rivoPublicCatalog(catalog, {}).games[0].thumbnail, null);
+  assert.ok(rivoPublicCatalog(catalog, {}).games.every(game => game.unavailable));
+  const env = { RIVOCODE_PUBLIC_DEMO_APPROVED: 'true', RIVOCODE_VERIFIED_DEMO_SLUGS: 'spin,live' };
+  assert.equal(rivoPublicCatalog(catalog, env).games[0].unavailable, false);
+  assert.equal(rivoPublicCatalog(catalog, env).games[1].unavailable, true);
 });

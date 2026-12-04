@@ -35,6 +35,24 @@ export function rivoDemoApproved(env = process.env) {
   return env.RIVOCODE_PUBLIC_DEMO_APPROVED === 'true';
 }
 
+export function verifiedRivoGame(id, env = process.env) {
+  return (env.RIVOCODE_VERIFIED_DEMO_SLUGS ?? '').split(',').some(slug =>
+    slugPattern.test(slug.trim()) && id === 'rivo-' + slug.trim());
+}
+
+export function rivoPublicCatalog(catalog, env = process.env) {
+  const approved = rivoDemoApproved(env);
+  return { ...catalog, games: catalog.games.map(game => ({
+    ...game,
+    thumbnail: approved ? game.thumbnail : null,
+    unavailable: !approved || game.unavailable === true || !verifiedRivoGame(game.id, env),
+  })) };
+}
+
+export function rivoWalletTestEnabled(env = process.env) {
+  return env.RIVOCODE_WALLET_TEST_ENABLED === 'true';
+}
+
 export function rivoClient(config = rivoConfig(), send = fetch) {
   async function get(path, query = {}, signed = true) {
     const url = new URL(config.base + path);
@@ -64,7 +82,8 @@ export function rivoClient(config = rivoConfig(), send = fetch) {
       if (!url || !(url.hostname.endsWith('.rivocode.com') || url.hostname === allowedHost)) {
         throw new HttpError(502, 'RivoCode demo host unverified');
       }
-      return { url: url.href, currency: null, mode: 'sandbox-demo' };
+      const currency = url.searchParams.get('cur');
+      return { url: url.href, currency: /^[A-Z]{3}$/.test(currency ?? '') ? currency : null, mode: 'sandbox-demo' };
     },
   };
 }

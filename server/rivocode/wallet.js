@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { response, route } from '../bigbang/http.js';
 import { platformDatabase } from '../platform/database.js';
-import { rivoConfig, signFields } from './client.js';
+import { rivoConfig, rivoWalletTestEnabled, signFields } from './client.js';
 
 const maxBody = 16_384;
 const safeId = /^[A-Za-z0-9_.:@-]{1,160}$/;
@@ -26,7 +26,7 @@ export function callbackFields(request, body, config, now = Date.now()) {
 }
 
 export function walletArgs(f) {
-  if (!['bet', 'win', 'rollback'].includes(f.action) ||
+  if (!['bet', 'win', 'rollback'].includes(f.action) || !/^rivo-test-/.test(f.player_id ?? '') ||
     ![f.transaction_id, f.player_id, f.session_id, f.round_id, f.game_uuid].every(value => typeof value === 'string' && safeId.test(value)) ||
     !/^clone-[A-Za-z0-9_-]{1,80}$/.test(f.game_uuid) || !/^[A-Z]{3}$/.test(f.currency ?? '') ||
     !/^\d{1,12}(?:\.\d{1,4})?$/.test(f.amount ?? '') ||
@@ -60,7 +60,7 @@ async function formBody(request, signal) {
 }
 
 export function rivoWallet({ getConfig = rivoConfig, getDb = platformDatabase,
-  testEnabled = () => process.env.RIVOCODE_WALLET_TEST_ENABLED === 'true',
+  testEnabled = rivoWalletTestEnabled,
   configuredUrl = () => process.env.RIVOCODE_WALLET_URL } = {}) {
   const fail = (status, error_code) => response({ ok: false, error_code }, status);
   return route('POST', async request => {

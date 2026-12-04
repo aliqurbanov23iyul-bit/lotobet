@@ -114,7 +114,6 @@ function inProviderSection(section, game) {
 }
 
 export function withRivoSections(settings, catalog) {
-  if (activeCatalogProvider(settings) !== 'rivocode') return settings;
   const sections = [...settings.sections];
   const pos = sections.findIndex(section => section.id === 'all');
   const extras = [];
@@ -185,7 +184,16 @@ export function catalogView(catalog, settings, query) {
   if (gameId) return { ...clean, games: clean.games.filter(g => String(g.id) === gameId) };
   const popularSection = defaultSettings.sections.find(s => s.id === 'popular');
   const popular = new Set(sectionGames(settings.sections.find(s => s.id === 'popular') ?? popularSection, clean.games).map(g => g.id));
-  return { ...clean, games: clean.games.map(g => ({ ...g, isPopular: popular.has(g.id) })) };
+  const all = settings.sections.find(s => s.id === 'all');
+  const pins = new Map((all?.gameIds ?? []).map((id, index) => [id, index]));
+  const games = clean.games.map(g => ({ ...g, isPopular: popular.has(g.id) }));
+  if (query.get('source') === 'rivocode' || games.some(g => String(g.id).startsWith('rivo-'))) {
+    const pragmatic = new Set(clean.providers.filter(p => /pragmatic/i.test(p.name)).map(p => p.slug));
+    games.sort((a, b) => ((pins.get(a.id) ?? Infinity) - (pins.get(b.id) ?? Infinity)) ||
+      (Number(pragmatic.has(b.provider)) - Number(pragmatic.has(a.provider))) ||
+      (pragmatic.has(a.provider) ? titleRank(a) - titleRank(b) : 0));
+  }
+  return { ...clean, games };
 }
 
 export function paginateCsaCatalog(view, query) {

@@ -2,7 +2,7 @@ import { HttpError, readJson, requireSameOrigin, response, route } from '../../s
 import { activeCatalogProvider, cachedCatalog, defaultSettings, paginateCsaCatalog, readSettings, validatedSettings, visibleCatalog, withRivoSections } from '../../server/platform/catalog.js';
 import { platformDatabase } from '../../server/platform/database.js';
 import { requireUser } from '../../server/platform/session.js';
-import { rivoDemoApproved } from '../../server/rivocode/client.js';
+import { rivoDemoApproved, rivoPublicCatalog } from '../../server/rivocode/client.js';
 import { adminChange } from '../../server/platform/admin.js';
 
 const get = route('GET', async (request) => {
@@ -17,10 +17,11 @@ const get = route('GET', async (request) => {
     return response(await db.rpc('admin_overview', { p_actor: user.id, p_search: search, p_offset: Number(offset) }));
   }
   const settings = await readSettings();
-  const source = activeCatalogProvider(settings);
+  const activeSource = activeCatalogProvider(settings);
+  const source = query.get('source') === 'rivocode' ? 'rivocode' : activeSource;
   const catalog = await cachedCatalog(source);
   const view = visibleCatalog(catalog, defaultSettings);
-  return response({ settings: { ...withRivoSections(settings, catalog), source }, catalog: source !== 'bigbang'
+  return response({ settings: { ...(source === 'rivocode' ? withRivoSections(settings, catalog) : settings), source: activeSource }, catalog: source !== 'bigbang'
     ? paginateCsaCatalog(view, query) : view });
 });
 const put = route('PUT', async (request) => {
@@ -34,7 +35,8 @@ const put = route('PUT', async (request) => {
   if (settings.source && settings.source !== activeCatalogProvider(previous)) {
     if (settings.source === 'rivocode' && !rivoDemoApproved()) throw new HttpError(409, 'RivoCode publication not approved');
     const incoming = await cachedCatalog(settings.source);
-    if (!incoming.games.some(game => !game.unavailable)) throw new HttpError(409, 'provider has no playable games');
+    const playable = settings.source === 'rivocode' ? rivoPublicCatalog(incoming) : incoming;
+    if (!visibleCatalog(playable, settings).games.some(game => !game.unavailable)) throw new HttpError(409, 'provider has no playable games');
   }
   const next = await db.rpc('save_catalog_settings', { p_revision: revision, p_settings: settings, p_actor: user.id });
   if (next == null) throw new HttpError(409, 'catalog revision changed');

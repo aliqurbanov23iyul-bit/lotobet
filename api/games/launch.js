@@ -4,7 +4,7 @@ import { guestPlayer, newGuest } from '../../server/bigbang/signatures.js';
 import { activeCatalogProvider, cachedCatalog, readSettings, visibleCatalog } from '../../server/platform/catalog.js';
 import { walletMode, walletStore } from '../../server/bigbang/store.js';
 import { csaClient } from '../../server/csa/client.js';
-import { rivoClient } from '../../server/rivocode/client.js';
+import { rivoClient, rivoDemoApproved, verifiedRivoGame } from '../../server/rivocode/client.js';
 
 export default route('POST', async (request) => {
   requireSameOrigin(request);
@@ -13,8 +13,8 @@ export default route('POST', async (request) => {
   const language = ['az', 'en', 'tr', 'ru'].includes(payload.language) ? payload.language : 'az';
   const returnUrl = new URL('/games', request.url).href;
   if (typeof gameId === 'string' && /^rivo-[A-Za-z0-9_-]{1,80}$/.test(gameId)) {
+    if (!rivoDemoApproved() || !verifiedRivoGame(gameId)) throw new HttpError(404, 'RivoCode demo unavailable');
     const settings = await readSettings();
-    if (activeCatalogProvider(settings) !== 'rivocode') throw new HttpError(404, 'RivoCode demo unavailable');
     const catalog = visibleCatalog(await cachedCatalog('rivocode'), settings);
     if (!catalog.games.some(game => game.id === gameId && !game.unavailable)) throw new HttpError(404, 'RivoCode demo unavailable');
     return response(await rivoClient().demo(gameId.slice(5), language === 'az' ? 'en' : language));

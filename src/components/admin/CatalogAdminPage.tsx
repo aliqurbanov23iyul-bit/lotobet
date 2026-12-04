@@ -21,6 +21,7 @@ export const CatalogAdminPage: React.FC = () => {
   const { navigate, logout, user } = usePlatform();
   const [data, setData] = useState<AdminCatalog>();
   const [draft, setDraft] = useState<CatalogSettings>();
+  const [browseRivo, setBrowseRivo] = useState(false);
   const [tab, setTab] = useState<'home' | 'games' | 'users' | 'site'>('home');
   const [sectionId, setSectionId] = useState('');
   const [newTitle, setNewTitle] = useState('');
@@ -30,14 +31,16 @@ export const CatalogAdminPage: React.FC = () => {
   const [notice, setNotice] = useState('');
   const [saving, setSaving] = useState(false);
   const [csa, setCsa] = useState<{ games: number; providers: number; demos: number; walletRegistered: boolean | null } | null>();
-  const [rivo, setRivo] = useState<{ games: number; providers: number; publicDemoApproved: boolean } | null>();
+  const [rivo, setRivo] = useState<{ games: number; providers: number; publicDemoApproved: boolean; demoGames: number } | null>();
   const dragSection = useRef<string | null>(null);
   const dragGame = useRef<number | string | null>(null);
   const [filter, setFilter] = useState<'all' | 'featured' | 'hidden' | 'unavailable'>('all');
 
   useEffect(() => {
     const controller = new AbortController();
-    loadAdminCatalog(controller.signal).then(result => {
+    loadAdminCatalog(controller.signal, browseRivo).then(result => {
+      setProvider('');
+      setPage(1);
       setData(result);
       setDraft(result.settings);
       setSectionId(result.settings.sections[0]?.id ?? '');
@@ -50,7 +53,7 @@ export const CatalogAdminPage: React.FC = () => {
       if (!controller.signal.aborted) setNotice('İdarəetmə xidməti əlçatan deyil. Database bağlantısını və admin icazəsini yoxla.');
     });
     return () => controller.abort();
-  }, []);
+  }, [browseRivo]);
 
   const gameMap = useMemo(() => new Map(data?.catalog.games.map(game => [game.id, game])), [data]);
   const providerMap = useMemo(() => new Map(data?.catalog.providers.map(p => [p.slug, p.name])), [data]);
@@ -143,6 +146,14 @@ export const CatalogAdminPage: React.FC = () => {
           <button type="button" aria-pressed={tab === 'users'} className={button} onClick={() => setTab('users')}>İstifadəçilər və audit</button>
           <button type="button" aria-pressed={tab === 'site'} className={button} onClick={() => setTab('site')}>Sayt parametrləri</button>
         </nav>
+        {(tab === 'games' || tab === 'home') && <label className="inline-flex items-center gap-2">
+          <input type="checkbox" checked={browseRivo} onChange={event => {
+            setDraft(undefined);
+            setData(undefined);
+            setBrowseRivo(event.target.checked);
+          }} />
+          RivoCode kataloqunu idarə et
+        </label>}
         {(tab === 'users' || tab === 'site') && <OperationsPanel tab={tab} />}
         {draft && tab === 'games' && <section className={PANEL + ' space-y-2'}>
           <label className="grid gap-1 text-sm">Kataloq mənbəyi
@@ -150,7 +161,7 @@ export const CatalogAdminPage: React.FC = () => {
               setDraft({ ...draft, source: event.target.value as CatalogSettings['source'] })}>
               <option value="bigbang">BigBang</option>
               <option value="csa" disabled={csa?.demos === 0}>CSA</option>
-              <option value="rivocode" disabled={!rivo?.publicDemoApproved}>RivoCode</option>
+              <option value="rivocode" disabled={!rivo?.demoGames}>RivoCode</option>
             </select>
           </label>
           <p className="text-sm text-[#A0A6B2]">{rivo ? `RivoCode · ${rivo.providers} provayder · ${rivo.games} oyun` : 'RivoCode bağlantısı təsdiqlənməyib.'}</p>

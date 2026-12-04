@@ -84,7 +84,7 @@ export interface GameFilterOptions {
   query: string;
   category: GameCategory;
   provider: string;
-  sortBy: 'popular' | 'newest' | 'az';
+  sortBy: 'popular' | 'newest' | 'az' | 'catalog';
   favoriteIds: string[];
   includeDisabled?: boolean;
 }
@@ -128,6 +128,7 @@ export function filterAndSortGames(
     if (options.sortBy === 'newest') {
       return Number(Boolean(b.isNew)) - Number(Boolean(a.isNew));
     }
+    if (options.sortBy === 'catalog') return 0;
     return Number(Boolean(b.isPopular)) - Number(Boolean(a.isPopular));
   });
 }

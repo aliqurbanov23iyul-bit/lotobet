@@ -15,7 +15,9 @@ interface GamesCatalogPageProps {
 export const GamesCatalogPage: React.FC<GamesCatalogPageProps> = ({
   initialCategory = GameCategory.ALL,
 }) => {
-  const { games, catalogTitle, catalogStatus, favoriteIds, recentlyPlayedIds, t } = usePlatform();
+  const { games, catalogTitle, catalogStatus, favoriteIds, recentlyPlayedIds, t, currentPath, navigate } = usePlatform();
+  const rivo = currentPath === '/games/rivocode';
+  const [kind, setKind] = useState('all');
 
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<GameCategory>(
@@ -66,14 +68,21 @@ export const GamesCatalogPage: React.FC<GamesCatalogPageProps> = ({
       base = games.filter((g) => g.isPopular);
     }
 
+    if (rivo && kind !== 'all') {
+      base = base.filter(game => kind === 'other' ? !['slot', 'slots', 'live', 'live_casino', 'crash'].includes(game.tags[2])
+        : kind === 'slots' ? ['slot', 'slots'].includes(game.tags[2])
+        : kind === 'live' ? ['live', 'live_casino'].includes(game.tags[2]) : game.tags[2] === kind);
+    }
     return filterAndSortGames(base, {
       query,
       category,
       provider,
-      sortBy,
+      sortBy: rivo && sortBy === 'popular' ? 'catalog' : sortBy,
       favoriteIds,
     });
-  }, [games, onlyRecent, onlyPopular, recentlyPlayedIds, query, category, provider, sortBy, favoriteIds]);
+  }, [games, onlyRecent, onlyPopular, recentlyPlayedIds, query, category, provider, sortBy, favoriteIds, rivo, kind]);
+
+  useEffect(() => { setProvider('all'); setKind('all'); }, [rivo]);
 
   useEffect(() => setPage(1), [filteredGames]);
 
@@ -99,7 +108,7 @@ export const GamesCatalogPage: React.FC<GamesCatalogPageProps> = ({
     { value: 'az', label: t.gamesPage.sortAZ },
   ];
 
-  const pageHeading = catalogTitle || (onlyRecent
+  const pageHeading = (rivo ? 'RivoCode oyun kataloqu' : catalogTitle) || (onlyRecent
     ? t.gamesPage.recentTitle
     : onlyPopular
     ? t.gamesPage.popularTitle
@@ -111,6 +120,13 @@ export const GamesCatalogPage: React.FC<GamesCatalogPageProps> = ({
 
   return (
     <div className="space-y-6">
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" className="rounded-xl bg-[#24262A] px-4 py-2 text-sm font-semibold hover:bg-[#2C2E32]"
+          onClick={() => navigate(rivo ? '/games' : '/games/rivocode')}>{rivo ? 'Əsas kataloqa qayıt' : 'RivoCode kataloquna bax'}</button>
+        {rivo && <CustomSelect options={[{ value: 'all', label: 'Bütün kateqoriyalar' }, { value: 'slots', label: 'Slot' },
+          { value: 'live', label: 'Live Casino' }, { value: 'crash', label: 'Crash' }, { value: 'other', label: 'Digər oyunlar' }]}
+          value={kind} onChange={setKind} ariaLabel="RivoCode kateqoriyası" />}
+      </div>
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
         <div>
           <h1 className="text-[28px] sm:text-[32px] font-bold text-[#F5F6F8] tracking-tight leading-tight">
