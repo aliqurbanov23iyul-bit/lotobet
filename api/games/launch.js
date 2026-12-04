@@ -1,9 +1,10 @@
 import { HttpError, readJson, requireSameOrigin, response, route } from '../../server/bigbang/http.js';
 import { launchProviderGame, providerRequest, sandboxKey } from '../../server/bigbang/provider.js';
 import { guestPlayer, newGuest } from '../../server/bigbang/signatures.js';
-import { cachedCatalog, readSettings, visibleCatalog } from '../../server/platform/catalog.js';
+import { activeCatalogProvider, cachedCatalog, readSettings, visibleCatalog } from '../../server/platform/catalog.js';
 import { walletMode, walletStore } from '../../server/bigbang/store.js';
 import { csaClient } from '../../server/csa/client.js';
+import { rivoClient } from '../../server/rivocode/client.js';
 
 export default route('POST', async (request) => {
   requireSameOrigin(request);
@@ -11,6 +12,13 @@ export default route('POST', async (request) => {
   const gameId = payload.gameId;
   const language = ['az', 'en', 'tr', 'ru'].includes(payload.language) ? payload.language : 'az';
   const returnUrl = new URL('/games', request.url).href;
+  if (typeof gameId === 'string' && /^rivo-[A-Za-z0-9_-]{1,80}$/.test(gameId)) {
+    const settings = await readSettings();
+    if (activeCatalogProvider(settings) !== 'rivocode') throw new HttpError(404, 'RivoCode demo unavailable');
+    const catalog = visibleCatalog(await cachedCatalog('rivocode'), settings);
+    if (!catalog.games.some(game => game.id === gameId && !game.unavailable)) throw new HttpError(404, 'RivoCode demo unavailable');
+    return response(await rivoClient().demo(gameId.slice(5), language === 'az' ? 'en' : language));
+  }
   if (typeof gameId === 'string' && /^csa-[A-Za-z0-9_-]{1,80}$/.test(gameId)) {
     const [catalog, settings] = await Promise.all([cachedCatalog('csa'), readSettings()]);
     const game = visibleCatalog(catalog, settings).games.find(entry => entry.id === gameId);

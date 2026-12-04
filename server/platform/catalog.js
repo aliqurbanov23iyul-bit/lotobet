@@ -1,6 +1,7 @@
 import { HttpError } from '../bigbang/http.js';
 import { readCatalog } from '../bigbang/provider.js';
 import { readGames } from '../csa/client.js';
+import { readRivoCatalog, rivoDemoApproved } from '../rivocode/client.js';
 import { platformConfigured, platformDatabase } from './database.js';
 
 const providerSections = [
@@ -38,7 +39,10 @@ export function validatedSettings(value) {
   }
   const slug = (id) => typeof id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(id);
   const positiveId = (id) => Number.isSafeInteger(id) && id > 0;
-  const csaId = (id) => typeof id === 'string' && /^csa-[A-Za-z0-9_-]{1,80}$/.test(id);
+  const providerId = (id) => typeof id === 'string' && /^(?:csa|rivo)-[A-Za-z0-9_-]{1,80}$/.test(id);
+  if (value.source !== undefined && !['bigbang', 'csa', 'rivocode'].includes(value.source)) {
+    throw new HttpError(400, 'invalid catalog provider');
+  }
   const revision = value.revision;
   if (!Number.isSafeInteger(revision) || revision < 0) throw new HttpError(400, 'invalid revision');
   const sections = value.sections.map((s) => {
@@ -47,13 +51,13 @@ export function validatedSettings(value) {
       throw new HttpError(400, 'invalid category');
     }
     return { id: s.id, title, limit: s.limit, providers: uniqueList(s.providers, 40, slug),
-      gameIds: uniqueList(s.gameIds, 112, id => positiveId(id) || csaId(id)) };
+      gameIds: uniqueList(s.gameIds, 112, id => positiveId(id) || providerId(id)) };
   });
   if (new Set(sections.map(s => s.id)).size !== sections.length) throw new HttpError(400, 'duplicate category');
   const overrides = Object.entries(value.gameOverrides);
   if (overrides.length > 500) throw new HttpError(400, 'too many game overrides');
   const gameOverrides = Object.fromEntries(overrides.map(([id, raw]) => {
-    if (!(csaId(id) || (positiveId(Number(id)) && String(Number(id)) === id)) || !isObject(raw)) {
+    if (!(providerId(id) || (positiveId(Number(id)) && String(Number(id)) === id)) || !isObject(raw)) {
       throw new HttpError(400, 'invalid game override');
     }
     const item = {};
@@ -70,7 +74,8 @@ export function validatedSettings(value) {
     }
     return [id, item];
   }).filter(([, item]) => Object.keys(item).length));
-  return { revision, sections, disabledProviders: uniqueList(value.disabledProviders, 100, slug), gameOverrides };
+  return { revision, sections, disabledProviders: uniqueList(value.disabledProviders, 100, slug), gameOverrides,
+    ...(value.source && { source: value.source }) };
 }
 
 export async function readSettings() {
@@ -79,15 +84,18 @@ export async function readSettings() {
   return saved?.settings ? validatedSettings({ ...saved.settings, revision: saved.revision }) : { ...defaultSettings, revision: saved?.revision ?? 0 };
 }
 
-export function activeCatalogProvider() {
-  return process.env.LOTOBET_CATALOG_PROVIDER === 'csa' ? 'csa' : 'bigbang';
+export function activeCatalogProvider(settings) {
+  const source = settings?.source ?? process.env.LOTOBET_CATALOG_PROVIDER;
+  if (source === 'rivocode' && rivoDemoApproved()) return source;
+  return source === 'csa' ? 'csa' : 'bigbang';
 }
 
 const cache = new Map();
 export function cachedCatalog(provider = activeCatalogProvider()) {
   const cached = cache.get(provider);
   if (cached && cached.expiresAt > Date.now()) return cached.promise;
-  const promise = (provider === 'csa' ? readGames() : readCatalog()).catch(error => {
+  const read = provider === 'csa' ? readGames : provider === 'rivocode' ? readRivoCatalog : readCatalog;
+  const promise = read().catch(error => {
     if (cache.get(provider)?.promise === promise) cache.delete(provider);
     throw error;
   });
@@ -96,12 +104,29 @@ export function cachedCatalog(provider = activeCatalogProvider()) {
 }
 
 function inProviderSection(section, game) {
-  const provider = game.provider.toLowerCase();
-  if (section.providers.some(slug => slug.toLowerCase() === provider)) return true;
+  const normalize = value => value.toLowerCase().replace(/[-_]/g, '');
+  const provider = normalize(game.provider);
+  if (section.providers.some(slug => normalize(slug) === provider)) return true;
   if (section.id === 'egt-amusnet' && section.providers.some(slug => /^(egt|amusnet)/i.test(slug))) {
     return /^(egt|amusnet)/.test(provider);
   }
   return false;
+}
+
+export function withRivoSections(settings, catalog) {
+  if (activeCatalogProvider(settings) !== 'rivocode') return settings;
+  const sections = [...settings.sections];
+  const pos = sections.findIndex(section => section.id === 'all');
+  const extras = [];
+  for (const provider of catalog.providers) {
+    if (sections.length + extras.length >= 30) break;
+    if (sections.some(section => inProviderSection(section, { provider: provider.slug }))) continue;
+    const id = 'rivo-' + provider.slug.slice(0, 59);
+    if (sections.some(section => section.id === id) || extras.some(section => section.id === id)) continue;
+    extras.push({ id, title: provider.name.slice(0, 70), providers: [provider.slug], gameIds: [], limit: 8 });
+  }
+  sections.splice(pos < 0 ? sections.length : pos, 0, ...extras);
+  return { ...settings, sections };
 }
 
 export function visibleCatalog(catalog, settings) {

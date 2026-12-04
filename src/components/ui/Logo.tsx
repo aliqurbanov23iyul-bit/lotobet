@@ -36,8 +36,10 @@ export const Logo: React.FC<LogoProps> = ({ compact = false, lightSurface = fals
       )}
       {!compact && (
         <span className="text-base sm:text-lg font-extrabold tracking-tight leading-none whitespace-nowrap select-none">
-          <span className={lightSurface ? 'text-[#15171C]' : 'text-[#F5F6F8]'}>LOTO</span>
-          <span className="text-[#087BFF]">BET</span>
+          {brandConfig.brandName === 'LOTOBET' ? <>
+            <span className={lightSurface ? 'text-[#15171C]' : 'text-[#F5F6F8]'}>LOTO</span>
+            <span className="text-[#087BFF]">BET</span>
+          </> : <span className={lightSurface ? 'text-[#15171C]' : 'text-[#F5F6F8]'}>{brandConfig.brandName}</span>}
         </span>
       )}
     </button>

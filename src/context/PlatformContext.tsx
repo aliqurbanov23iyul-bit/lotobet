@@ -4,7 +4,7 @@ import { BrandConfig, DEFAULT_BRAND_CONFIG, VIRTUAL_CURRENCY_CODE } from '../con
 import { INITIAL_BANNERS } from '../config/banners';
 import { INITIAL_GAME_REGISTRY } from '../config/gameRegistry';
 import { fetchProviderCatalog } from '../services/bigbang';
-import { authModeForPath, platformRequest, type AccountSession, type AuthMode, type HomeSection } from '../services/platform';
+import { authModeForPath, platformRequest, type AccountSession, type AuthMode, type HomeSection, type SitePreferences } from '../services/platform';
 import {
   INITIAL_ADMIN_USERS,
   INITIAL_AUDIT_LOGS,
@@ -175,6 +175,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     : currentPath.startsWith('/games/section/') ? '?section=' + encodeURIComponent(currentPath.slice('/games/section/'.length))
     : currentPath.startsWith('/game/bigbang-') ? '?game=' + encodeURIComponent(currentPath.slice('/game/bigbang-'.length))
     : currentPath.startsWith('/game/csa-') ? '?game=' + encodeURIComponent(currentPath.slice('/game/'.length))
+    : currentPath.startsWith('/game/rivo-') ? '?game=' + encodeURIComponent(currentPath.slice('/game/'.length))
     : currentPath === '/games' || currentPath.startsWith('/games/') || currentPath === '/favorites' || currentPath === '/recently-played' ? '' : null;
 
   useEffect(() => {
@@ -209,6 +210,18 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [promotions] = useState<PromotionItem[]>(INITIAL_PROMOTIONS);
   const [transactions, setTransactions] = useState<TransactionItem[]>([]);
   const [bonuses, setBonuses] = useState<BonusItem[]>(INITIAL_BONUSES);
+  const [bonusesEnabled, setBonusesEnabled] = useState(true);
+  useEffect(() => {
+    const controller = new AbortController();
+    platformRequest<Partial<SitePreferences>>('/api/games/catalog?scope=site', 'GET', undefined, controller.signal)
+      .then(site => {
+        if (controller.signal.aborted) return;
+        if (site.banners) setBanners(site.banners);
+        if (site.brandName) setBrandConfig(current => ({ ...current, brandName: site.brandName! }));
+        setBonusesEnabled(site.bonusesEnabled !== false);
+      }).catch(() => {});
+    return () => controller.abort();
+  }, [currentPath]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [tickets, setTickets] = useState<SupportTicket[]>(import.meta.env.DEV ? INITIAL_SUPPORT_TICKETS : []);
   const [sessions, setSessions] = useState<UserSessionInfo[]>(import.meta.env.DEV ? INITIAL_SESSIONS : []);
@@ -395,7 +408,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       publicId: next.publicId,
       username: next.username,
       email: next.email,
-      emailVerified: true,
+      emailVerified: next.emailVerified ?? true,
       role: next.role,
       virtualBalance: next.virtualBalance,
       bonusBalance: next.bonusBalance,
@@ -509,6 +522,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const activateBonus = useCallback(
     (bonusId: string) => {
+      if (!bonusesEnabled) return;
       const target = bonuses.find((b) => b.id === bonusId);
       if (!target || target.status !== BonusStatus.AVAILABLE) return;
 
@@ -521,7 +535,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
       showToast('Virtual bonus aktivləşdirildi', 'success');
     },
-    [adjustDemoBalance, bonuses, showToast]
+    [adjustDemoBalance, bonuses, bonusesEnabled, showToast]
   );
 
   const markAllNotificationsRead = useCallback(() => {
@@ -639,7 +653,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         promotions,
         transactions,
         addDemoTransaction,
-        bonuses,
+        bonuses: bonusesEnabled ? bonuses : [],
         activateBonus,
         adjustDemoBalance,
         addDemoSpins,

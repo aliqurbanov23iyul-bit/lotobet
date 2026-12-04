@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { HttpError, readJson, requireSameOrigin, response } from '../bigbang/http.js';
 import { platformDatabase } from './database.js';
+import { neonSessionPost } from './neon-auth.js';
 
 const accessCookie = '__Host-lotobet-access';
 const recoveryCookie = '__Host-lotobet-recovery';
@@ -25,8 +26,12 @@ export async function requireUser(request, db = platformDatabase(), admin = fals
   const result = await db.auth('user', { token });
   if (!result.ok) throw new HttpError(result.status >= 500 ? 503 : 401, 'session unavailable');
   const user = result.data;
-  if (!user?.id || !user.email_confirmed_at) throw new HttpError(401, 'verified account required');
+  if (!user?.id || (db.kind !== 'neon' && !user.email_confirmed_at)) throw new HttpError(401, 'verified account required');
   if (admin && user.app_metadata?.lotobet_role !== 'admin') throw new HttpError(403, 'administrator required');
+  if (user.app_metadata?.lotobet_password_change_required === true) throw new HttpError(428, 'initial password change required');
+  if (db.kind === 'neon' && !admin && user.app_metadata?.lotobet_role !== 'admin' && (await db.rpc('account_blocked', { p_user: user.id })) === true) {
+    throw new HttpError(403, 'account blocked');
+  }
   return user;
 }
 
@@ -35,6 +40,7 @@ async function profile(user, db) {
   return {
     publicId: user.id.slice(0, 8).toUpperCase(),
     email: user.email,
+    emailVerified: Boolean(user.email_confirmed_at),
     username: typeof user.user_metadata?.username === 'string' ? user.user_metadata.username.slice(0, 30) : user.email.split('@')[0],
     role: user.app_metadata?.lotobet_role === 'admin' ? 'admin' : 'player',
     virtualBalance: wallet.virtual_cents / 100,
@@ -66,6 +72,14 @@ async function resetPassword(request, payload, db) {
   const token = exchange.data?.access_token;
   if (!exchange.ok || typeof token !== 'string' || !token) throw new HttpError(400, 'invalid recovery link');
   const update = await db.auth('user', { method: 'PUT', token, body: { password: payload.password } });
+  const account = update.data;
+  if (update.ok && account?.app_metadata?.lotobet_role === 'admin' && account.app_metadata.lotobet_password_change_required === true) {
+    if (!/^[0-9a-f-]{36}$/i.test(account.id ?? '')) throw new HttpError(503, 'account service unavailable');
+    const cleared = await db.authAdmin('users/' + account.id, { method: 'PUT', body: {
+      app_metadata: { ...account.app_metadata, lotobet_password_change_required: false },
+    } });
+    if (!cleared.ok) throw new HttpError(503, 'account service unavailable');
+  }
   await db.auth(update.ok ? 'logout?scope=global' : 'logout?scope=local', { method: 'POST', token }).catch(() => null);
   const headers = new Headers({ 'Cache-Control': 'no-store' });
   headers.append('Set-Cookie', recoveryCookie + '=' + attrs + '0');
@@ -77,14 +91,17 @@ async function resetPassword(request, payload, db) {
 export async function sessionPost(request, database = platformDatabase) {
   requireSameOrigin(request);
   const { payload } = await readJson(request);
+  const db = database();
+  if (db.kind === 'neon') return neonSessionPost(request, payload, db, { cookieToken, profile });
   if (payload.action === 'logout') {
     const token = cookieToken(request);
-    if (token) await database().auth('logout?scope=local', { method: 'POST', token }).catch(() => null);
+    if (token) await db.auth('logout?scope=local', { method: 'POST', token }).catch(() => null);
     return response({ user: null }, 200, { 'Set-Cookie': accessCookie + '=' + attrs + '0' });
   }
-  const db = database();
   if (payload.action === 'reset') return resetPassword(request, payload, db);
-  const email = typeof payload.email === 'string' ? payload.email.trim() : '';
+  const identifier = typeof payload.email === 'string' ? payload.email.trim() : '';
+  const email = (payload.admin === true || payload.action === 'recover') && identifier.toLowerCase() === 'admin'
+    ? process.env.ADMIN_EMAIL ?? '' : identifier;
   if (!validEmail(email)) throw new HttpError(400, 'invalid email');
   if (payload.action === 'recover') {
     const verifier = randomBytes(32).toString('base64url');
@@ -119,6 +136,10 @@ export async function sessionPost(request, database = platformDatabase) {
   if (payload.admin === true && result.data.user.app_metadata?.lotobet_role !== 'admin') {
     await db.auth('logout?scope=local', { method: 'POST', token }).catch(() => null);
     throw new HttpError(403, 'administrator required');
+  }
+  if (result.data.user.app_metadata?.lotobet_password_change_required === true) {
+    await db.auth('logout?scope=local', { method: 'POST', token }).catch(() => null);
+    throw new HttpError(428, 'initial password change required');
   }
   const maxAge = Math.max(0, Math.min(Number(result.data.expires_in) || 3600, 3600));
   return response({ user: await profile(result.data.user, db) }, 200, {

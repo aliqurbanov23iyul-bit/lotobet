@@ -8,6 +8,7 @@ export interface WheelEntry {
 export interface AccountSession {
   publicId: string;
   email: string;
+  emailVerified?: boolean;
   username: string;
   role: 'admin' | 'player';
   virtualBalance: number;
@@ -37,6 +38,7 @@ export interface GameOverride {
 
 export interface CatalogSettings {
   revision: number;
+  source?: 'bigbang' | 'csa' | 'rivocode';
   sections: EditorialSection[];
   disabledProviders: string[];
   gameOverrides: Record<string, GameOverride>;
@@ -89,3 +91,11 @@ export function authModeForPath(path: string): AuthMode | undefined {
   }
 }
 
+import type { BannerItem } from '../types';
+
+export interface SitePreferences {
+  brandName: string;
+  banners: BannerItem[];
+  bonusesEnabled: boolean;
+  wheelEnabled: boolean;
+}
