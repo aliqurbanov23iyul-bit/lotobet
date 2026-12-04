@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
 import { migrationQuery } from './neon.js';
-import { neonSessionPost, neonUser } from './neon-auth.js';
+import { neonSessionPost, neonUser, provisionNeonAdmin } from './neon-auth.js';
 
 test('Neon schema migrates idempotently and protects accounts, admin rotation, wheel and wallet', async () => {
   const pg = new PGlite();
@@ -33,11 +33,14 @@ test('Neon schema migrates idempotently and protects accounts, admin rotation, w
     const player = await call(playerLogin);
     assert.equal((await player.json()).user.name, 'tester123');
     const playerToken = tokenFrom(player);
-    const first = await call({ action: 'login', email: 'admin', password: process.env.ADMIN_INITIAL_PASSWORD, admin: true });
+    delete process.env.ADMIN_EMAIL;
+    assert.equal(await provisionNeonAdmin(db, { ADMIN_INITIAL_PASSWORD: '12345678' }), false);
+    const first = await call({ action: 'login', username: 'admin', password: process.env.ADMIN_INITIAL_PASSWORD, admin: true });
     const token = tokenFrom(first);
     assert.equal((await first.json()).passwordChangeRequired, true);
     assert.equal((await neonUser(db, token)).app_metadata.lotobet_password_change_required, true);
-    assert.equal((await neonUser(db, token)).email, process.env.ADMIN_EMAIL);
+    assert.equal((await neonUser(db, token)).email, '');
+    assert.match(first.headers.get('set-cookie'), /Secure; HttpOnly; SameSite=Lax; Max-Age=600/);
     await assert.rejects(call({ action: 'change-initial', password: process.env.ADMIN_INITIAL_PASSWORD }, token), { status: 422 });
     assert.equal((await call({ action: 'change-initial', password: 'Updated fixture only 123!' }, token)).status, 200);
     assert.equal(await neonUser(db, token), null);

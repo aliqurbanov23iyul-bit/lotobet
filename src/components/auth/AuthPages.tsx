@@ -70,7 +70,7 @@ function AuthForm({ mode: requestedMode, admin, code, onMode, onClose }: {
     const email = String(fields.get('email') ?? '').trim();
     const secret = String(fields.get('password') ?? '');
     const username = String(fields.get('username') ?? '').trim();
-    if (mode !== 'reset' && (admin ? email.toLowerCase() !== 'admin' : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254)) {
+    if (mode !== 'reset' && (admin ? username.toLowerCase() !== 'admin' : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254)) {
       setError(admin ? 'Administrator istifadəçi adı admin olmalıdır.' : 'Düzgün e-poçt ünvanı daxil et.');
       return;
     }
@@ -96,7 +96,8 @@ function AuthForm({ mode: requestedMode, admin, code, onMode, onClose }: {
     try {
       const payload = mode === 'reset' ? { code, password: secret }
         : mode === 'recover' ? { email }
-        : { email, password: secret, ...(admin && { admin }),
+        : admin ? { username, password: secret, admin: true }
+        : { email, password: secret,
           ...(mode === 'register' && { username, acceptTerms: true, confirmAge18: true }) };
       const result = await platformRequest<{ user?: AccountSession; pending?: boolean; registered?: boolean; reset?: boolean; passwordChangeRequired?: boolean }>(
         '/api/auth/session', 'POST', { action: initialChange ? 'change-initial' : mode, ...payload });
@@ -155,7 +156,7 @@ function AuthForm({ mode: requestedMode, admin, code, onMode, onClose }: {
     <form className="auth-form" noValidate onSubmit={submit} aria-busy={busy}>
       {mode === 'register' && <Field required name="username" label="İstifadəçi adı" icon={UserRound} autoComplete="username" maxLength={20} />}
       {initialChange && <p className="auth-intro">İlk giriş üçün müvəqqəti şifrəni dəyiş.</p>}
-      {mode !== 'reset' && <Field required name="email" label={admin ? 'İstifadəçi adı' : 'E-poçt ünvanı'} icon={admin ? UserRound : Mail}
+      {mode !== 'reset' && <Field required name={admin ? 'username' : 'email'} label={admin ? 'İstifadəçi adı' : 'E-poçt ünvanı'} icon={admin ? UserRound : Mail}
         type={admin ? 'text' : 'email'} autoComplete={admin ? 'username' : 'email'} maxLength={254} />}
       {mode !== 'recover' && <Field required name="password" label={mode === 'reset' ? 'Yeni şifrə' : 'Şifrə'} icon={LockKeyhole} revealable
         autoComplete={newPassword ? 'new-password' : 'current-password'} maxLength={72}

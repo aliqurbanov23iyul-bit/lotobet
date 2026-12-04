@@ -99,7 +99,8 @@ export async function sessionPost(request, database = platformDatabase) {
     return response({ user: null }, 200, { 'Set-Cookie': accessCookie + '=' + attrs + '0' });
   }
   if (payload.action === 'reset') return resetPassword(request, payload, db);
-  const identifier = typeof payload.email === 'string' ? payload.email.trim() : '';
+  const suppliedIdentifier = payload.action === 'login' && payload.admin === true ? payload.username ?? payload.email : payload.email;
+  const identifier = typeof suppliedIdentifier === 'string' ? suppliedIdentifier.trim() : '';
   const email = (payload.admin === true || payload.action === 'recover') && identifier.toLowerCase() === 'admin'
     ? process.env.ADMIN_EMAIL ?? '' : identifier;
   if (!validEmail(email)) throw new HttpError(400, 'invalid email');

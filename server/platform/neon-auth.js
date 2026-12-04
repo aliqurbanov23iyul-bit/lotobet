@@ -56,29 +56,16 @@ export async function provisionNeonAdmin(db, env = process.env) {
     console.info('lotobet_admin_bootstrap_blocked', reason);
     return false;
   };
-  const email = env.ADMIN_EMAIL?.trim().toLowerCase();
-  if (!email || !validEmail(email)) return blocked('invalid_admin_email');
-  const [existing] = await db.query("select id, email, raw_app_meta_data from lotobet_neon.users where lower(username) = 'admin'");
-  if (existing) {
-    if (existing.raw_app_meta_data?.lotobet_role !== 'admin') return blocked('username_unavailable');
-    if (existing.email === email) return true;
-    if (existing.email !== null) return blocked('admin_email_mismatch');
-    const bound = await db.query(`with updated as (
-      update lotobet_neon.users set email = $2
-      where id = $1 and email is null and not exists (select from lotobet_neon.users where email = $2)
-      returning id
-    ) insert into lotobet_neon.audit (actor_id,target_id,action)
-        select id,id,'admin_email_bound' from updated returning id`, [existing.id, email]);
-    return bound.length === 1 || blocked('admin_email_unavailable');
-  }
+  const [existing] = await db.query("select raw_app_meta_data from lotobet_neon.users where lower(username) = 'admin'");
+  if (existing) return existing.raw_app_meta_data?.lotobet_role === 'admin' || blocked('username_unavailable');
   if (!validPassword(env.ADMIN_INITIAL_PASSWORD, 14)) return blocked('invalid_initial_password');
   const password = await passwordHash(env.ADMIN_INITIAL_PASSWORD);
   const created = await db.query(`with created as (
-    insert into lotobet_neon.users (username, email, password_hash, raw_app_meta_data)
-    values ('admin', $1, $2, '{"lotobet_role":"admin","lotobet_password_change_required":true}')
+    insert into lotobet_neon.users (username, password_hash, raw_app_meta_data)
+    values ('admin', $1, '{"lotobet_role":"admin","lotobet_password_change_required":true}')
     on conflict do nothing returning id
   ) insert into lotobet_neon.audit (actor_id,target_id,action)
-      select id,id,'admin_provisioned' from created returning id`, [email, password]);
+      select id,id,'admin_provisioned' from created returning id`, [password]);
   return created.length === 1 || blocked('admin_identity_unavailable');
 }
 
@@ -111,7 +98,9 @@ export async function neonSessionPost(request, payload, db, { cookieToken, profi
     return response({ reset: true }, 200, { 'Set-Cookie': cookie + '=' + attrs + '0' });
   }
 
-  const identifier = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : '';
+  const adminLogin = action === 'login' && payload.admin === true;
+  const suppliedIdentifier = adminLogin ? payload.username ?? payload.email : payload.email;
+  const identifier = typeof suppliedIdentifier === 'string' ? suppliedIdentifier.trim().toLowerCase() : '';
   if (action === 'register') {
     if (!validEmail(identifier) || !validPassword(payload.password, 10) ||
       identifier === process.env.ADMIN_EMAIL?.trim().toLowerCase() ||
@@ -125,7 +114,6 @@ export async function neonSessionPost(request, payload, db, { cookieToken, profi
     if (!created.length) throw new HttpError(409, 'registration unavailable');
     return response({ registered: true }, 201);
   }
-  const adminLogin = payload.admin === true;
   if (action !== 'login' || !(adminLogin ? identifier === 'admin' : validEmail(identifier)) || !validPassword(payload.password, 1)) {
     throw new HttpError(400, 'invalid login');
   }
