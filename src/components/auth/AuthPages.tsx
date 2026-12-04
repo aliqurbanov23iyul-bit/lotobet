@@ -1,10 +1,9 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Eye, EyeOff, Gamepad2, KeyRound, LoaderCircle, LockKeyhole, Mail, MailCheck, UserRound, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Eye, EyeOff, KeyRound, LoaderCircle, LockKeyhole, Mail, MailCheck, UserRound, X } from 'lucide-react';
 import { usePlatform } from '../../context/PlatformContext';
 import { Logo } from '../ui/Logo';
 import { authModeForPath, platformRequest, PlatformRequestError, type AccountSession, type AuthMode } from '../../services/platform';
 import { evaluatePasswordStrength } from '../../utils/platformLogic';
-import backdrop from '../../assets/images/auth_backdrop_1796321693352.jpg';
 import './auth.css';
 
 const headings: Record<AuthMode, string> = {
@@ -185,6 +184,7 @@ function AuthForm({ mode: requestedMode, admin, code, onMode, onClose }: {
         {busy ? <LoaderCircle className="auth-spinner" size={19} aria-hidden="true" /> : <ArrowRight size={19} aria-hidden="true" />}
       </button>
       {mode === 'register' && <p className="auth-switch">Artıq hesabın var? <button type="button" className="auth-link" disabled={busy} onClick={() => onMode('login')}>Daxil ol</button></p>}
+      {mode === 'login' && !admin && <p className="auth-switch">Hesabın yoxdur? <button type="button" className="auth-link" disabled={busy} onClick={() => onMode('register')}>Qeydiyyatdan keç</button></p>}
     </form>
   );
 }
@@ -214,15 +214,9 @@ export function AuthDialog({ mode, admin = false, onMode = () => {}, onClose }: 
       onCancel={event => { event.preventDefault(); onClose(); }}
       onPointerDown={event => { backdropPress.current = event.target === dialog.current; }}
       onClick={event => { if (backdropPress.current && event.target === dialog.current) onClose(); }}>
-      <div className="auth-shell">
-        <aside className="auth-art" style={{ backgroundImage: `linear-gradient(178deg, #080e20a0 0%, #101b3770 34%, #080f21 96%), url(${backdrop})` }}>
-          <div className="auth-art-copy">
-            <Gamepad2 size={27} aria-hidden="true" />
-            <p>Virtual oyun rejimi</p>
-          </div>
-        </aside>
-        <section className="auth-content">
-          <div className="auth-header"><Logo onClick={onClose} /><button type="button" className="auth-icon auth-close" aria-label="Pəncərəni bağla" onClick={onClose}><X size={20} /></button></div>
+      <section className="auth-content">
+          <div className="auth-header"><Logo lightSurface onClick={onClose} /><button type="button" className="auth-icon auth-close" aria-label="Pəncərəni bağla" onClick={onClose}><X size={20} aria-hidden="true" /></button></div>
+          <h1 ref={title} id="auth-title" tabIndex={-1}>{admin ? 'İdarəetmə panelinə giriş' : headings[mode]}</h1>
           {!admin && (mode === 'login' || mode === 'register') && (
             <div className="auth-tabs" role="group" aria-label="Hesab əməliyyatları">
               <button type="button" aria-pressed={mode === 'login'} onClick={() => onMode('login')}>Giriş</button>
@@ -232,12 +226,9 @@ export function AuthDialog({ mode, admin = false, onMode = () => {}, onClose }: 
           {!admin && mode !== 'login' && mode !== 'register' && (
             <button type="button" className="auth-link auth-back" onClick={() => onMode('login')}><ArrowLeft size={16} aria-hidden="true" /> Girişə qayıt</button>
           )}
-          <h1 ref={title} id="auth-title" tabIndex={-1}>{admin ? 'İdarəetmə panelinə giriş' : headings[mode]}</h1>
           {mode === 'recover' && <p className="auth-intro">Hesabına bağlı e-poçt ünvanını daxil et.</p>}
           <AuthForm key={mode} mode={mode} admin={admin} code={code} onMode={onMode} onClose={onClose} />
-          <div className="auth-mobile-note"><Gamepad2 size={16} aria-hidden="true" />Virtual oyun rejimi</div>
-        </section>
-      </div>
+      </section>
     </dialog>
   );
 }
