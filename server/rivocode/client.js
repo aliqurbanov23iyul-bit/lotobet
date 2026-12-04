@@ -35,17 +35,22 @@ export function rivoDemoApproved(env = process.env) {
   return env.RIVOCODE_PUBLIC_DEMO_APPROVED === 'true';
 }
 
+export function rivoImagesApproved(env = process.env) {
+  return env.RIVOCODE_PUBLIC_IMAGES_APPROVED === 'true';
+}
+
 export function verifiedRivoGame(id, env = process.env) {
   return (env.RIVOCODE_VERIFIED_DEMO_SLUGS ?? '').split(',').some(slug =>
     slugPattern.test(slug.trim()) && id === 'rivo-' + slug.trim());
 }
 
 export function rivoPublicCatalog(catalog, env = process.env) {
-  const approved = rivoDemoApproved(env);
+  const demosApproved = rivoDemoApproved(env);
+  const imagesApproved = rivoImagesApproved(env);
   return { ...catalog, games: catalog.games.map(game => ({
     ...game,
-    thumbnail: approved ? game.thumbnail : null,
-    unavailable: !approved || game.unavailable === true || !verifiedRivoGame(game.id, env),
+    thumbnail: imagesApproved ? game.thumbnail : null,
+    unavailable: !demosApproved || game.unavailable === true || !verifiedRivoGame(game.id, env),
   })) };
 }
 

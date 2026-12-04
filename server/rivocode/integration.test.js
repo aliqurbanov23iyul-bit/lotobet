@@ -66,6 +66,11 @@ test('RivoCode only advertises approved and explicitly verified demos', () => {
   assert.equal(rivoPublicCatalog(catalog, {}).games[0].thumbnail, null);
   assert.ok(rivoPublicCatalog(catalog, {}).games.every(game => game.unavailable));
   const env = { RIVOCODE_PUBLIC_DEMO_APPROVED: 'true', RIVOCODE_VERIFIED_DEMO_SLUGS: 'spin,live' };
-  assert.equal(rivoPublicCatalog(catalog, env).games[0].unavailable, false);
+  const [demo] = rivoPublicCatalog(catalog, env).games;
+  assert.equal(demo.unavailable, false);
+  assert.equal(demo.thumbnail, null);
   assert.equal(rivoPublicCatalog(catalog, env).games[1].unavailable, true);
+  const [imageOnly] = rivoPublicCatalog(catalog, { RIVOCODE_PUBLIC_IMAGES_APPROVED: 'true' }).games;
+  assert.equal(imageOnly.thumbnail, catalog.games[0].thumbnail);
+  assert.equal(imageOnly.unavailable, true);
 });

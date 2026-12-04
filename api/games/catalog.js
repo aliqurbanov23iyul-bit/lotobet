@@ -1,7 +1,7 @@
 import { route, response } from '../../server/bigbang/http.js';
 import { activeCatalogProvider, cachedCatalog, catalogView, paginateCsaCatalog, readSettings, withRivoSections } from '../../server/platform/catalog.js';
 import { platformConfigured, platformDatabase } from '../../server/platform/database.js';
-import { rivoClient, rivoDemoApproved, rivoPublicCatalog, rivoWalletTestEnabled } from '../../server/rivocode/client.js';
+import { rivoClient, rivoDemoApproved, rivoImagesApproved, rivoPublicCatalog, rivoWalletTestEnabled } from '../../server/rivocode/client.js';
 
 export default route('GET', async (request) => {
   const query = new URL(request.url).searchParams;
@@ -29,7 +29,8 @@ export default route('GET', async (request) => {
       aznListed: Array.isArray(wallet?.clone) ? wallet.clone.some(item => item.currency === 'AZN') : null,
       demoGames: rivoPublicCatalog(catalog).games.filter(game => !game.unavailable).length,
       walletTestEnabled: rivoWalletTestEnabled(), walletDatabaseReady: database,
-      publicDemoApproved: rivoDemoApproved() }, 200, { 'Vercel-CDN-Cache-Control': 'public, s-maxage=180' });
+      publicDemoApproved: rivoDemoApproved(), publicImagesApproved: rivoImagesApproved() }, 200,
+    { 'Vercel-CDN-Cache-Control': 'public, s-maxage=180' });
   }
   const game = query.get('game');
   const settings = await readSettings();
