@@ -53,12 +53,12 @@ export interface AdminCatalog {
   };
 }
 
-export async function loadAdminCatalog(signal: AbortSignal, rivo = false): Promise<AdminCatalog> {
-  const url = '/api/admin/catalog?source=' + (rivo ? 'rivocode' : '');
+export async function loadAdminCatalog(signal: AbortSignal): Promise<AdminCatalog> {
+  const url = '/api/admin/catalog';
   const result = await platformRequest<AdminCatalog>(url, 'GET', undefined, signal);
   let offset = result.catalog.nextOffset;
   while (typeof offset === 'number') {
-    const { catalog } = await platformRequest<AdminCatalog>(url + '&offset=' + offset, 'GET', undefined, signal);
+    const { catalog } = await platformRequest<AdminCatalog>(url + '?offset=' + offset, 'GET', undefined, signal);
     result.catalog.games.push(...catalog.games);
     offset = typeof catalog.nextOffset === 'number' && catalog.nextOffset > offset ? catalog.nextOffset : null;
   }

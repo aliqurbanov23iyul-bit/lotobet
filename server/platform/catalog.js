@@ -1,7 +1,7 @@
 import { HttpError } from '../bigbang/http.js';
 import { readCatalog } from '../bigbang/provider.js';
 import { readGames } from '../csa/client.js';
-import { readRivoCatalog, rivoDemoApproved } from '../rivocode/client.js';
+import { readRivoCatalog } from '../rivocode/client.js';
 import { platformConfigured, platformDatabase } from './database.js';
 
 const providerSections = [
@@ -84,14 +84,8 @@ export async function readSettings() {
   return saved?.settings ? validatedSettings({ ...saved.settings, revision: saved.revision }) : { ...defaultSettings, revision: saved?.revision ?? 0 };
 }
 
-export function activeCatalogProvider(settings) {
-  const source = settings?.source ?? process.env.LOTOBET_CATALOG_PROVIDER;
-  if (source === 'rivocode' && rivoDemoApproved()) return source;
-  return source === 'csa' ? 'csa' : 'bigbang';
-}
-
 const cache = new Map();
-export function cachedCatalog(provider = activeCatalogProvider()) {
+export function cachedCatalog(provider = 'rivocode') {
   const cached = cache.get(provider);
   if (cached && cached.expiresAt > Date.now()) return cached.promise;
   const read = provider === 'csa' ? readGames : provider === 'rivocode' ? readRivoCatalog : readCatalog;
@@ -114,7 +108,9 @@ function inProviderSection(section, game) {
 }
 
 export function withRivoSections(settings, catalog) {
-  const sections = [...settings.sections];
+  const sections = settings.sections.filter(section => section.id !== 'pragmatic');
+  const pragmatic = settings.sections.find(section => section.id === 'pragmatic') ?? defaultSettings.sections[0];
+  sections.unshift({ ...pragmatic, providers: [...new Set([...pragmatic.providers, ...defaultSettings.sections[0].providers])] });
   const pos = sections.findIndex(section => section.id === 'all');
   const extras = [];
   for (const provider of catalog.providers) {
@@ -133,7 +129,7 @@ export function visibleCatalog(catalog, settings) {
   const games = catalog.games.filter(g => !disabled.has(g.provider) && !settings.gameOverrides[g.id]?.hidden)
     .map(g => {
       const rule = settings.gameOverrides[g.id] ?? {};
-      return { ...g, thumbnail: rule.cover || g.thumbnail, featured: rule.featured === true,
+      return { ...g, thumbnail: String(g.id).startsWith('rivo-') ? g.thumbnail : rule.cover || g.thumbnail, featured: rule.featured === true,
         unavailable: g.unavailable === true || (rule.unavailable ?? failedLaunches.has(g.id)) };
     });
   return { ...catalog, games, providers: catalog.providers.filter(p => !disabled.has(p.slug)) };

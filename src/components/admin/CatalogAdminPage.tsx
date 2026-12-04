@@ -21,7 +21,6 @@ export const CatalogAdminPage: React.FC = () => {
   const { navigate, logout, user } = usePlatform();
   const [data, setData] = useState<AdminCatalog>();
   const [draft, setDraft] = useState<CatalogSettings>();
-  const [browseRivo, setBrowseRivo] = useState(false);
   const [tab, setTab] = useState<'home' | 'games' | 'users' | 'site'>('home');
   const [sectionId, setSectionId] = useState('');
   const [newTitle, setNewTitle] = useState('');
@@ -30,30 +29,26 @@ export const CatalogAdminPage: React.FC = () => {
   const [page, setPage] = useState(1);
   const [notice, setNotice] = useState('');
   const [saving, setSaving] = useState(false);
-  const [csa, setCsa] = useState<{ games: number; providers: number; demos: number; walletRegistered: boolean | null } | null>();
-  const [rivo, setRivo] = useState<{ games: number; providers: number; publicDemoApproved: boolean; demoGames: number } | null>();
+  const [rivo, setRivo] = useState<{ games: number; providers: number; demoGames: number; publicImagesApproved: boolean } | null>();
   const dragSection = useRef<string | null>(null);
   const dragGame = useRef<number | string | null>(null);
   const [filter, setFilter] = useState<'all' | 'featured' | 'hidden' | 'unavailable'>('all');
 
   useEffect(() => {
     const controller = new AbortController();
-    loadAdminCatalog(controller.signal, browseRivo).then(result => {
+    loadAdminCatalog(controller.signal).then(result => {
       setProvider('');
       setPage(1);
       setData(result);
       setDraft(result.settings);
       setSectionId(result.settings.sections[0]?.id ?? '');
-      platformRequest<NonNullable<typeof csa>>('/api/csa/status', 'GET', undefined, controller.signal).then(setCsa).catch(() => {
-        if (!controller.signal.aborted) setCsa(null);
-      });
       platformRequest<NonNullable<typeof rivo>>('/api/games/catalog?scope=status&source=rivocode', 'GET', undefined, controller.signal)
         .then(setRivo).catch(() => { if (!controller.signal.aborted) setRivo(null); });
     }).catch(() => {
       if (!controller.signal.aborted) setNotice('İdarəetmə xidməti əlçatan deyil. Database bağlantısını və admin icazəsini yoxla.');
     });
     return () => controller.abort();
-  }, [browseRivo]);
+  }, []);
 
   const gameMap = useMemo(() => new Map(data?.catalog.games.map(game => [game.id, game])), [data]);
   const providerMap = useMemo(() => new Map(data?.catalog.providers.map(p => [p.slug, p.name])), [data]);
@@ -94,12 +89,6 @@ export const CatalogAdminPage: React.FC = () => {
     setNotice('');
     try {
       const result = await platformRequest<{ settings: CatalogSettings }>('/api/admin/catalog', 'PUT', draft);
-      if (result.settings.source !== data?.settings.source) {
-        const latest = await loadAdminCatalog(new AbortController().signal);
-        setData(latest);
-        setDraft(latest.settings);
-        return;
-      }
       setDraft(result.settings);
       setData(current => current && { ...current, settings: result.settings });
       setNotice('Dəyişikliklər saxlanıldı.');
@@ -146,34 +135,11 @@ export const CatalogAdminPage: React.FC = () => {
           <button type="button" aria-pressed={tab === 'users'} className={button} onClick={() => setTab('users')}>İstifadəçilər və audit</button>
           <button type="button" aria-pressed={tab === 'site'} className={button} onClick={() => setTab('site')}>Sayt parametrləri</button>
         </nav>
-        {(tab === 'games' || tab === 'home') && <label className="inline-flex items-center gap-2">
-          <input type="checkbox" checked={browseRivo} onChange={event => {
-            setDraft(undefined);
-            setData(undefined);
-            setBrowseRivo(event.target.checked);
-          }} />
-          RivoCode kataloqunu idarə et
-        </label>}
         {(tab === 'users' || tab === 'site') && <OperationsPanel tab={tab} />}
         {draft && tab === 'games' && <section className={PANEL + ' space-y-2'}>
-          <label className="grid gap-1 text-sm">Kataloq mənbəyi
-            <select className={input} value={draft.source ?? 'bigbang'} onChange={event =>
-              setDraft({ ...draft, source: event.target.value as CatalogSettings['source'] })}>
-              <option value="bigbang">BigBang</option>
-              <option value="csa" disabled={csa?.demos === 0}>CSA</option>
-              <option value="rivocode" disabled={!rivo?.demoGames}>RivoCode</option>
-            </select>
-          </label>
-          <p className="text-sm text-[#A0A6B2]">{rivo ? `RivoCode · ${rivo.providers} provayder · ${rivo.games} oyun` : 'RivoCode bağlantısı təsdiqlənməyib.'}</p>
+          <p className="text-sm text-[#A0A6B2]">{rivo ? `RivoCode · ${rivo.providers} provayder · ${rivo.games} oyun · ${rivo.demoGames} açıq demo` : 'RivoCode bağlantısı təsdiqlənməyib.'}</p>
+          {rivo?.publicImagesApproved === false && <p className="text-sm text-[#A0A6B2]">Oyun şəkilləri üçün yayım icazəsi gözlənilir.</p>}
         </section>}
-        {csa !== undefined && (
-          <section className={PANEL + ' text-sm text-[#A0A6B2]'} aria-label="CSA">
-            {csa ? (
-              <p><strong className="text-white">CSA</strong> · {csa.providers} provayder · {csa.games} oyun ·
-                {' '}{csa.demos} demo · {csa.walletRegistered ? 'Wallet URL təsdiqlənib' : 'Wallet URL təsdiqlənməyib'}</p>
-            ) : <p>CSA məlumatı hazırda əlçatan deyil.</p>}
-          </section>
-        )}
         {notice && <p role="status" className={PANEL}>{notice}</p>}
         {!draft && !notice && <p role="status">Kataloq yüklənir…</p>}
         <fieldset disabled={saving} className="min-w-0">
@@ -270,7 +236,7 @@ export const CatalogAdminPage: React.FC = () => {
             <ul className="divide-y divide-[#303238]">
               {visible.map(game => {
                 const rule = draft.gameOverrides[game.id] ?? {};
-                return <li key={game.id} className="grid min-w-0 gap-2 py-3 md:grid-cols-[1fr_1fr_1.4fr] md:items-center">
+                return <li key={game.id} className="grid min-w-0 gap-2 py-3 md:grid-cols-[1fr_2.4fr] md:items-center">
                   <div className="min-w-0"><p className="font-semibold break-words">{game.title}</p><p className="text-xs text-[#A0A6B2]">{providerMap.get(game.provider) ?? game.provider} · {game.id}</p></div>
                   <div className="flex flex-wrap gap-2">
                     <button type="button" className={button + ' flex items-center gap-1 aria-pressed:text-[#FFD280]'} aria-pressed={Boolean(rule.featured)} onClick={() => patchGame(game.id, { featured: !rule.featured })}><Star className="size-4" /> Seçilmiş</button>
@@ -278,10 +244,6 @@ export const CatalogAdminPage: React.FC = () => {
                     <label className="flex items-center gap-1 text-sm"><input type="checkbox" checked={Boolean(rule.hidden)} onChange={e => patchGame(game.id, { hidden: e.target.checked })} /> Gizlət</label>
                     <label className="flex items-center gap-1 text-sm"><input type="checkbox" checked={rule.unavailable ?? Boolean(game.unavailable)} onChange={e => patchGame(game.id, { unavailable: e.target.checked })} /> Açılışı bağla</label>
                   </div>
-                  <label className="block space-y-1 text-xs text-[#A0A6B2]">Şəkil ünvanı · {game.title}
-                    <input className={input} type="url" placeholder="Provayderin standart şəkli" value={rule.cover ?? ''} maxLength={600}
-                      onChange={e => patchGame(game.id, { cover: e.target.value })} />
-                  </label>
                 </li>;
               })}
             </ul>

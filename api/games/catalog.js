@@ -1,5 +1,5 @@
 import { route, response } from '../../server/bigbang/http.js';
-import { activeCatalogProvider, cachedCatalog, catalogView, paginateCsaCatalog, readSettings, withRivoSections } from '../../server/platform/catalog.js';
+import { cachedCatalog, catalogView, paginateCsaCatalog, readSettings, withRivoSections } from '../../server/platform/catalog.js';
 import { platformConfigured, platformDatabase } from '../../server/platform/database.js';
 import { rivoClient, rivoDemoApproved, rivoImagesApproved, rivoPublicCatalog, rivoWalletTestEnabled } from '../../server/rivocode/client.js';
 
@@ -32,15 +32,10 @@ export default route('GET', async (request) => {
       publicDemoApproved: rivoDemoApproved(), publicImagesApproved: rivoImagesApproved() }, 200,
     { 'Vercel-CDN-Cache-Control': 'public, s-maxage=180' });
   }
-  const game = query.get('game');
-  const settings = await readSettings();
-  const provider = query.get('source') === 'rivocode' || /^rivo-[A-Za-z0-9_-]{1,80}$/.test(game ?? '') ? 'rivocode'
-    : query.size === 1 && /^csa-[A-Za-z0-9_-]{1,80}$/.test(game ?? '') ? 'csa' : activeCatalogProvider(settings);
-  const incoming = await cachedCatalog(provider);
-  const catalog = provider === 'rivocode' ? rivoPublicCatalog(incoming) : incoming;
-  const view = catalogView({ games: catalog.games, providers: catalog.providers, mode: catalog.mode ?? 'sandbox' },
-    provider === 'rivocode' ? withRivoSections(settings, catalog) : settings, query);
-  return response(provider !== 'bigbang' && query.get('scope') !== 'home' ? paginateCsaCatalog(view, query) : view, 200,
+  const [settings, incoming] = await Promise.all([readSettings(), cachedCatalog()]);
+  const catalog = rivoPublicCatalog(incoming);
+  const view = catalogView(catalog, withRivoSections(settings, catalog), query);
+  return response(query.get('scope') === 'home' ? view : paginateCsaCatalog(view, query), 200,
     platformConfigured() ? {} : { 'Vercel-CDN-Cache-Control': 'public, s-maxage=180, stale-while-revalidate=300' });
 });
 

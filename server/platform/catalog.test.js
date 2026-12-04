@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { catalogView, defaultSettings, validatedSettings, visibleCatalog } from './catalog.js';
+import { catalogView, defaultSettings, validatedSettings, visibleCatalog, withRivoSections } from './catalog.js';
+import launch from '../../api/games/launch.js';
+import { rivoPublicCatalog } from '../rivocode/client.js';
 import { requireUser } from './session.js';
 
 const games = [
@@ -48,5 +50,25 @@ test('administrator verification uses protected metadata and requires a confirme
   await assert.rejects(requireUser(request, auth({ ...verified, email_confirmed_at: null }), true), { status: 401 });
   await assert.rejects(requireUser(new Request(request.url), auth(verified)), { status: 401 });
   assert.equal((await requireUser(request, auth({ ...verified, app_metadata: { lotobet_role: 'admin' } }), true)).id, 'account');
+});
+
+test('RivoCode home puts Pragmatic first and publishes only approved original covers', () => {
+  const game = { id: 'rivo-spin', title: 'Gates of Olympus', provider: 'pragmaticplay', thumbnail: 'https://assets.example/original.webp' };
+  const catalog = { games: [game], providers: [{ slug: game.provider, name: 'Pragmatic Play' }] };
+  const saved = { ...defaultSettings, source: 'bigbang', sections: [...defaultSettings.sections].reverse(),
+    gameOverrides: { [game.id]: { cover: 'https://assets.example/override.webp' } } };
+  const view = env => catalogView(rivoPublicCatalog(catalog, env), withRivoSections(saved, catalog), new URLSearchParams('scope=home'));
+  assert.equal(view({}).sections[0].id, 'pragmatic');
+  assert.equal(view({}).games[0].thumbnail, null);
+  assert.equal(view({ RIVOCODE_PUBLIC_IMAGES_APPROVED: 'true' }).games[0].thumbnail, game.thumbnail);
+});
+
+test('legacy BigBang and CSA game IDs cannot reach the launch providers', async () => {
+  const url = 'https://lotobet.test/api/games/launch';
+  for (const gameId of [123, 'csa-old']) {
+    const request = new Request(url, { method: 'POST', headers: { origin: new URL(url).origin,
+      'content-type': 'application/json' }, body: JSON.stringify({ gameId }) });
+    assert.equal((await launch.fetch(request)).status, 404);
+  }
 });
 
